@@ -26,6 +26,18 @@ Newest entries first. Each session: what changed, what was decided, and what is 
     broken, every app would fail on the first VM test. Turn it on by default (`/usr/share/lox/lox.conf`) once
     the checks below pass.
 
+- **Installer ISO: not possible with bootc-image-builder.** The *Build disk images* run failed: anaconda-iso
+  stops with `requested repository not found: for distribution "bazzite-45"` (BIB only builds installers for
+  distros it has repo definitions for). qcow2 failed on `customizations.filesystem: not supported` and an
+  osbuild `mount … permission denied` (Ubuntu's AppArmor user-namespace restriction). Changes: the ISO leg is out of the
+  matrix, disk.toml is now empty, and the workflow relaxes the AppArmor sysctls; qcow2 is being retried.
+  **VM testing route now: official Bazzite ISO → `bootc switch ghcr.io/joshymicmac/lox:latest`** (README),
+  before the first desktop login so Lox's per-user defaults apply.
+- **Open problem: a real Lox installer ISO.** Universal Blue's own answer is
+  [titanoboa](https://github.com/ublue-os/titanoboa) (live ISO + installer). It needs the image to ship
+  `/usr/lib/bootc-image-builder/iso.yaml`, a live-capable initramfs and an installer, the way Bazzite's
+  `installer/` flavour does. That's a separate piece of work: a "lox-installer" image variant + titanoboa action.
+
 ### NOT verified yet
 - [ ] Sandbox on Linux: pressure-vessel (bwrap inside bwrap, user namespaces) starts, Wayland/XWayland and
       sound work, and `cat ~/.ssh/*` from a Wine cmd.exe inside fails while ~/Documents works.

@@ -169,7 +169,29 @@ A VM tests **integration**: double-click, binfmt, prefixes, dependency installs.
 test gaming performance: Hyper-V and VirtualBox have no real Vulkan GPU, so DXVK titles will be
 slow or fail. Test those on real hardware (see *Test on real hardware* below).
 
-Get the ISO from the *Build disk images* run (artifact `anaconda-iso`), unzip it, then:
+### Getting Lox into a VM: install Bazzite, then switch
+
+Lox doesn't have its own installer ISO yet (see PROJECT_LOG). Lox is built on Bazzite, so the reliable route is:
+
+1. Download the **official Bazzite ISO** from [bazzite.gg](https://bazzite.gg): Desktop, KDE Plasma, AMD/Intel
+   graphics (no NVIDIA in a VM).
+2. Create the VM (Hyper-V or VirtualBox, below) and install Bazzite from that ISO.
+3. After the first restart, **don't log in to the desktop yet.** At the login screen, open a text console with
+   **Ctrl+Alt+F3** (VirtualBox: **Right Ctrl+F3**), log in there, and run:
+
+   ```bash
+   sudo bootc switch ghcr.io/joshymicmac/lox:latest
+   sudo systemctl reboot
+   ```
+
+   Why before the first desktop login: some Lox defaults (no Steam autostart, the taskbar Task Manager entry)
+   only apply to desktop profiles that are created on Lox. Already logged in? Switch from Konsole instead, then
+   test with a new user (System Settings → Users).
+4. After the reboot, `bootc status` shows `ghcr.io/joshymicmac/lox:latest`. From now on updates and rollback
+   work as on any Lox install. To go back: `sudo bootc switch ghcr.io/ublue-os/bazzite:stable`.
+
+The VM settings below work for the Bazzite ISO. The qcow2 disk from *Build disk images* is an alternative
+(see "Using the qcow2").
 
 ### Hyper-V
 1. Enable Hyper-V (`optionalfeatures` → Hyper-V) and reboot.

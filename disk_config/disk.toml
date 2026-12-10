@@ -1,3 +1,3 @@
-[[customizations.filesystem]]
-mountpoint = "/"
-minsize = "20 GiB"
+# bootc-image-builder config for the qcow2 disk.
+# (The template's [[customizations.filesystem]] minsize block is rejected by current
+#  bootc-image-builder for this image: "customizations.filesystem: not supported".)

@@ -41,7 +41,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        disk-type: ["qcow2", "anaconda-iso"]
+        # anaconda-iso is off: bootc-image-builder can't build installers for Bazzite-based
+        # images ("requested repository not found: for distribution bazzite-45"). For an
+        # installer, see PROJECT_LOG (titanoboa) and the README's "Bazzite ISO + switch" route.
+        disk-type: ["qcow2"]
     permissions:
       contents: read
       packages: read
@@ -65,6 +68,13 @@ jobs:
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
         with:
           remove-codeql: true
+
+      # Ubuntu blocks unprivileged user namespaces via AppArmor, which makes osbuild's
+      # mounts fail ("mount: /run/osbuild/containers/storage: permission denied").
+      - name: Allow user namespaces for osbuild
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
