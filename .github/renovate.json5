@@ -16,7 +16,9 @@
     {
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/ublue-os/bazzite", "ghcr.io/ublue-os/bazzite-nvidia-open"],
-      "pinDigests": false
+      "pinDigests": false,
+      // Base image is frozen on purpose (see build.yml). Don't propose updates.
+      "enabled": false
     },
     {
       "enabled": false,

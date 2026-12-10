@@ -27,16 +27,18 @@ jobs:
     name: Build and push ${{ matrix.image_name }}
     runs-on: ubuntu-26.04
 
-    # One image per GPU family. Both follow Bazzite's stable channel, so kernel,
-    # Mesa, KDE and driver updates arrive without any change in this repo.
+    # One image per GPU family.
+    # FROZEN (2026-12-10, owner's decision): both bases are pinned by digest to the
+    # Bazzite stable build of that day, so kernel/Mesa/KDE/driver updates are OFF.
+    # To unfreeze: delete the "@sha256:..." part of both base_image lines.
     strategy:
       fail-fast: false
       matrix:
         include:
           - image_name: lox
-            base_image: ghcr.io/ublue-os/bazzite:stable
+            base_image: ghcr.io/ublue-os/bazzite:stable@sha256:c26449834016a830bd5531fdb96b100d709752b180012d941569bf778593a27f
           - image_name: lox-nvidia
-            base_image: ghcr.io/ublue-os/bazzite-nvidia-open:stable
+            base_image: ghcr.io/ublue-os/bazzite-nvidia-open:stable@sha256:42a5f8ab10f43f40998ee7ebaca9dc445e347a59439ec11b5f475bf1eb6e8d07
 
     env:
       IMAGE_NAME: ${{ matrix.image_name }}
