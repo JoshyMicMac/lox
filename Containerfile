@@ -33,8 +33,11 @@ COPY --from=lox-plasma-build /out /plasma
 
 # Base Image
 FROM ${BASE_IMAGE}
-# Re-declared so build.sh can record which base this image was built from.
+# Re-declared so build.sh can record which base this image was built from,
+# and so branding.sh knows the image's name (lox / lox-nvidia) and owner.
 ARG BASE_IMAGE
+ARG IMAGE_NAME="lox"
+ARG IMAGE_VENDOR="joshymicmac"
 
 ### MODIFICATIONS
 ## All changes live in build_files/build.sh and system_files/.

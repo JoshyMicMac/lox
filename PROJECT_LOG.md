@@ -4,6 +4,25 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 
 ---
 
+## 2026-12-10 (late): Lox branding, VM install
+
+### Done
+- **Branding: the system says Lox, not Bazzite** (owner request). `build_files/branding.sh` + assets in `system_files/`:
+  os-release NAME/PRETTY_NAME/LOGO/links/BOOTLOADER_NAME/VARIANT_ID/IMAGE_ID/DEFAULT_HOSTNAME, `/etc/system-release`
+  (GRUB), `image-info.json` (image-name/vendor/ref → ghcr.io/joshymicmac/lox[-nvidia], so Bazzite's ujust helpers
+  don't point back at Bazzite), System Settings → About (`kcm-about-distrorc`, new logo
+  `/usr/share/pixmaps/lox-logo.svg`, also the `lox-logo` icon), terminal welcome banner (`motd/template.md`), the fastfetch
+  ASCII logo, and the Plymouth boot-splash watermark (149x43 PNG) with an initramfs rebuild (Bazzite's dracut call).
+  `ID=bazzite` is kept on purpose (Bazzite's scripts check it). The rewrite was tested on Bazzite's real os-release.
+  Not rebranded: the Bazzite Portal and Bazaar apps (they're apps), and the default wallpaper.
+- **VM test running on the owner's PC** (Windows 11 Home → no Hyper-V; VirtualBox 7.2.6 was already installed): VM "Lox Test"
+  in `D:\lox-vm`, booted the official Bazzite live ISO (checksum verified), and installed Lox **directly** with
+  `bootc install to-disk` from `ghcr.io/joshymicmac/lox:latest` (a scratch disk holds the container storage; the live
+  root is only 1.6 GB of RAM). Computer use couldn't attach to the VirtualBox window (no Start-menu entry), so
+  the VM is driven with `VBoxManage controlvm … keyboardputstring/screenshotpng` + SSH (host port 2222, test key `~/.ssh/lox_vm`).
+
+---
+
 ## 2026-12-10 (night): Taskbar menu built, Apps page, sandbox
 
 ### Done

@@ -77,3 +77,6 @@ cat "${MIMEAPPS}"
 if command -v update-desktop-database >/dev/null; then
     update-desktop-database /usr/share/applications
 fi
+
+### Branding: Lox instead of Bazzite (name, logo, links, boot splash). Last, because it rebuilds the initramfs.
+/ctx/branding.sh

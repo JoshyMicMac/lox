@@ -99,7 +99,7 @@ build $target_image=image_name $tag=default_tag:
 
     set -euox pipefail
 
-    BUILD_ARGS=("--build-arg" "BASE_IMAGE={{ base_image }}")
+    BUILD_ARGS=("--build-arg" "BASE_IMAGE={{ base_image }}" "--build-arg" "IMAGE_NAME=${target_image##*/}" "--build-arg" "IMAGE_VENDOR=${repo_organization,,}")
     LABELS=()
     if [[ -z "$(git status -s)" ]]; then
         GIT_SHA=$(git rev-parse --short HEAD)
