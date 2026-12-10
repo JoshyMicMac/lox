@@ -8,7 +8,7 @@ set -ouex pipefail
 cp -avf "/ctx/system_files"/. /
 
 # The repo may be checked out on Windows, where git does not keep the exec bit.
-chmod 0755 /usr/bin/lox-run /usr/libexec/lox/lox-menu-sync
+chmod 0755 /usr/bin/lox-run /usr/bin/lox-updater /usr/libexec/lox/lox-menu-sync
 
 # Windows pointer acceleration service (built in the Containerfile's lox-mouse-build stage)
 install -m 0755 /ctx/bin/lox-mouse /usr/libexec/lox/lox-mouse
@@ -18,9 +18,15 @@ systemctl enable lox-mouse.service
 # - wine:     Fedora's system Wine. Fallback runner + the plain `wine` command.
 #             (The default runner is GE-Proton via umu-launcher, already in Bazzite.)
 # - icoutils: lets Dolphin's windowsexethumbnail plugin show real .exe icons.
+# - python3-pyqt6: the Lox Updater window.
 dnf5 install -y \
     wine \
-    icoutils
+    icoutils \
+    python3-pyqt6
+
+### Image info (read by Lox Updater, e.g. to show that the base is frozen)
+mkdir -p /usr/share/lox
+printf 'BASE_IMAGE=%s\nBUILD_DATE=%s\n' "${BASE_IMAGE:-unknown}" "$(date -u +%Y-%m-%d)" >/usr/share/lox/image-info
 
 ### Desktop only: no Bazzite login extras
 # Lox boots to a plain KDE desktop. Steam stays installed but no longer starts

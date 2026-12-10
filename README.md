@@ -58,6 +58,7 @@ Dolphin right-click → "Windows app" ────┘          │           └
 | Kickoff/KRunner entries for installed apps | `system_files/usr/libexec/lox/lox-menu-sync` (turns the prefix's Start Menu `.lnk` files into `.desktop` files) |
 | Defaults | `system_files/usr/share/lox/lox.conf` |
 | Real `.exe` icons as thumbnails | `icoutils` + KDE's `windowsexethumbnail` plugin |
+| Lox Updater (Proton versions, drivers, system update/rollback) | `system_files/usr/lib/lox/updater/`, menu entry "Lox Updater" |
 | Windows mouse acceleration | `src/lox-mouse/` (service), `tools/winmouse/` (measurements + reference model) |
 
 **Prefix keys.** Installers (`*setup*.exe`, `*install*.exe`, `.msi`) are keyed by product name, so

@@ -33,6 +33,8 @@ COPY --from=lox-plasma-build /out /plasma
 
 # Base Image
 FROM ${BASE_IMAGE}
+# Re-declared so build.sh can record which base this image was built from.
+ARG BASE_IMAGE
 
 ### MODIFICATIONS
 ## All changes live in build_files/build.sh and system_files/.

@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+"""Lox Updater: Proton/Wine versions, graphics drivers and system updates."""
+import sys
+
+sys.path.insert(0, "/usr/lib/lox/updater")
+from lox_updater.app import main  # noqa: E402
+
+sys.exit(main())

@@ -36,6 +36,24 @@ Newest entries first. Each session: what changed, what was decided, and what is 
   moving repos), the plugin is skipped with a warning and the standard menu stays. `build.sh` switches
   `[Panel][ContainmentActions]` in the desktop shell's `defaults` to `org.kde.lox.taskbarmenu`.
 
+- **Run on dedicated GPU** (hybrid laptops): `lox-run --dgpu`, `LOX_DGPU=1` per app or globally, and a Dolphin
+  action. Sets `DRI_PRIME=1`, plus the NVIDIA PRIME offload variables when the NVIDIA driver is loaded.
+- **Lox Updater** (`lox-updater`, PyQt6, menu entry "Lox Updater"):
+  - *Proton & Wine*: default runner + Proton version (newest GE / newest UMU / stay on a version), installed
+    builds with size and status, check/install the newest GE-Proton or an older one (SHA-512 verified, unpacked into
+    `~/.local/share/Steam/compatibilitytools.d/<archive folder>`, which is exactly where umu looks), remove, and
+    clean up. Cleanup never removes the newest build per kind, builds pinned in lox.conf/app.conf, or running ones.
+    Why: with `LOX_PROTON=GE-Proton`, umu adds a ~1 GB folder per GE release and never deletes old ones
+    (checked in umu's `umu_proton.py`). `GE-Latest` updates in place but deletes the folder first, which could
+    break a running game.
+  - *Graphics drivers*: GPUs from sysfs (+ lspci names). Recommends `lox` vs `lox-nvidia`. NVIDIA older than
+    Turing (device id < 0x1E00, heuristic) stays on `lox`, because the open driver doesn't support it. Hybrid and VM
+    hints, plus a one-click `pkexec bootc switch` to the other edition (same registry/tag).
+  - *System*: edition/version, update (`pkexec bootc upgrade`), rollback, restart. Shows a notice when the base is
+    frozen (reads `/usr/share/lox/image-info`, written at build time).
+  - Backend tests: `tests/test_updater_backend.py` (24 checks; CI runs it before every build; `--online` also
+    checks the real GitHub releases). The window was smoke-tested off-screen on Windows with screenshots.
+
 ### NOT verified yet (needs real hardware; Hyper-V's mouse is an absolute tablet, so lox-mouse ignores it in a VM)
 - [ ] KWin applies the per-device `[Libinput][4617][1][Lox Windows Pointer]` flat profile from `/etc/xdg`.
 - [ ] libinput flat + speed 0 is exactly 1:1 for a uinput device with no MOUSE_DPI (expected: normalized at 1000 dpi = x1).
@@ -44,6 +62,8 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 - [ ] Mice whose motion node also reports keyboard keys are skipped on purpose (gaming mice with macro keys
       usually use a separate node). Touchpads aren't touched.
 - [ ] Only the default pointer speed (10/20) is modelled; other slider values have their own multipliers (not measured).
+- [ ] Lox Updater on Linux: `bootc status --json` without root (falls back to `rpm-ostree status --json`),
+      pkexec prompts for bootc, the GE-Proton install end to end (~600 MB), and the Breeze look of the window.
 - [ ] Taskbar menu (VM-testable): "Task Manager" appears when right-clicking empty taskbar space and the
       task manager widget's empty area; the standard entries are still there. New users only: users whose
       `plasma-org.kde.plasma.desktop-appletsrc` already saved `[ActionPlugins]` keep the old menu.

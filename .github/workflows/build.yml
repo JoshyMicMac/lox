@@ -62,6 +62,9 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 #v4.0.0
 
+      - name: Test Lox Updater backend
+        run: python3 tests/test_updater_backend.py
+
       - name: Check Just Syntax
         shell: bash
         run: |

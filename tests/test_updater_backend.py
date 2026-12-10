@@ -1,0 +1,163 @@
+"""Tests for the Lox Updater backend. Runs anywhere with Python 3.12+:
+
+    python tests/test_updater_backend.py [--online]
+
+--online also checks parsing of the real GE-Proton releases on GitHub.
+"""
+
+import hashlib
+import io
+import os
+import shutil
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "system_files/usr/lib/lox/updater"))
+
+TMP = Path(tempfile.mkdtemp(prefix="lox-updater-test-"))
+os.environ["LOX_TEST_HOME"] = str(TMP / "home")
+os.environ["LOX_TEST_SYSFS"] = str(TMP / "sys")
+
+from lox_updater import backend as b  # noqa: E402
+
+failures = 0
+
+
+def check(cond, what):
+    global failures
+    print(("ok   " if cond else "FAIL ") + what)
+    failures += 0 if cond else 1
+
+
+def fake_proton(base: Path, name: str, size: int = 1000):
+    d = base / name
+    (d / "files").mkdir(parents=True)
+    (d / "proton").write_text("#!/usr/bin/env python3\n")
+    (d / "files" / "blob").write_bytes(b"x" * size)
+
+
+# --- installed builds, newest/pinned/removable --------------------------------
+for n in ("GE-Proton9-27", "GE-Proton10-3", "GE-Proton11-16-x86_64", "GE-Proton11-17-x86_64"):
+    fake_proton(b.steam_compat(), n)
+fake_proton(b.steam_compat(), "UMU-Proton-9.0-3")
+fake_proton(b.steam_compat(), "MyCustomProton")
+pre = b.prefixes_dir() / "someapp" / ".lox"
+pre.mkdir(parents=True)
+(pre / "app.conf").write_text('LOX_PROTON=GE-Proton10-3\n#LOX_PROTON=GE-Proton9-27\n')
+
+builds = {x.name: x for x in b.installed_protons()}
+check(list(builds)[0] == "GE-Proton11-17-x86_64", "natural sort puts GE-Proton11-17 first")
+check(builds["GE-Proton11-17-x86_64"].newest_of_kind and not builds["GE-Proton11-16-x86_64"].newest_of_kind,
+      "newest GE-Proton is marked newest")
+check(builds["GE-Proton10-3"].pinned_by == ["someapp"], "per-app pin is detected")
+check(builds["GE-Proton9-27"].pinned_by == [], "commented-out pin is ignored")
+check(builds["UMU-Proton-9.0-3"].newest_of_kind, "UMU-Proton newest tracked separately")
+old = sorted(x.name for x in b.removable_old_versions())
+check(old == ["GE-Proton11-16-x86_64", "GE-Proton9-27"], f"cleanup candidates are only unused old GE builds: {old}")
+try:
+    b.remove_proton(builds["GE-Proton10-3"])
+    check(False, "pinned build refused")
+except RuntimeError:
+    check(True, "pinned build refused")
+b.remove_proton(builds["GE-Proton9-27"])
+check(not (b.steam_compat() / "GE-Proton9-27").exists(), "unused old build removed")
+
+# --- user settings -------------------------------------------------------------
+b.set_user_setting("LOX_PROTON", "GE-Proton11-16-x86_64")
+b.set_user_setting("LOX_RUNNER", "wine")
+b.set_user_setting("LOX_PROTON", "GE-Proton11-17-x86_64")
+txt = b.user_conf().read_text()
+check(txt.count("LOX_PROTON=") == 1 and 'LOX_PROTON="GE-Proton11-17-x86_64"' in txt and 'LOX_RUNNER="wine"' in txt,
+      "settings file updated in place")
+check(b.installed_protons()[0].pinned_by == ["default"], "default pin protects the build")
+
+# --- install: checksum verified, archive layout checked --------------------------
+src = TMP / "release"
+src.mkdir()
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+    for name, data in (("GE-Proton99-1-x86_64/proton", b"#!/bin/sh\n"), ("GE-Proton99-1-x86_64/files/x", b"abc")):
+        ti = tarfile.TarInfo(name)
+        ti.size = len(data)
+        tf.addfile(ti, io.BytesIO(data))
+(src / "GE-Proton99-1-x86_64.tar.gz").write_bytes(buf.getvalue())
+good_sum = hashlib.sha512(buf.getvalue()).hexdigest() + "  GE-Proton99-1-x86_64.tar.gz\n"
+
+
+def fake_download(url, dest, progress, label, size=0):
+    if url == "sum":
+        Path(dest).write_text(FAKE_SUM)
+    else:
+        shutil.copy(src / "GE-Proton99-1-x86_64.tar.gz", dest)
+    progress(label, 1.0)
+
+
+b._download = fake_download
+rel = b.Release("GE-Proton99-1", "2099-01-01", "tar", "GE-Proton99-1-x86_64.tar.gz", 0, "sum")
+FAKE_SUM = "0" * 128 + "  x\n"
+try:
+    b.install_release(rel, lambda m, f: None)
+    check(False, "bad checksum rejected")
+except RuntimeError as e:
+    check("Checksum mismatch" in str(e) and not (b.steam_compat() / "GE-Proton99-1-x86_64").exists(),
+          "bad checksum rejected, nothing installed")
+FAKE_SUM = good_sum
+dest = b.install_release(rel, lambda m, f: None)
+check(dest.name == "GE-Proton99-1-x86_64" and (dest / "proton").exists(), "good release installed under its folder name")
+check(b.is_installed(rel), "is_installed recognises it")
+check(not any(p.name.startswith(".lox-unpack") for p in b.steam_compat().iterdir()), "no temp folders left behind")
+
+# --- GPUs + driver advice ------------------------------------------------------------
+def fake_gpu(addr, vendor, device, boot_vga="0", cls="0x030000"):
+    if os.name == "nt":
+        addr = addr.replace(":", "_")  # Windows can't have ':' in file names (test only)
+    d = Path(os.environ["LOX_TEST_SYSFS"]) / "bus/pci/devices" / addr
+    d.mkdir(parents=True)
+    (d / "class").write_text(cls + "\n")
+    (d / "vendor").write_text("0x" + vendor + "\n")
+    (d / "device").write_text("0x" + device + "\n")
+    (d / "boot_vga").write_text(boot_vga + "\n")
+
+
+fake_gpu("0000:00:02.0", "8086", "a7a0", "1")
+fake_gpu("0000:01:00.0", "10de", "2860")           # RTX 40 laptop GPU
+fake_gpu("0000:00:1f.3", "8086", "51c8", cls="0x040300")  # audio, must be ignored
+gpus = b.detect_gpus()
+check(len(gpus) == 2 and gpus[1].is_nvidia and gpus[1].nvidia_open_supported, "GPUs found, RTX recognised")
+adv = b.driver_advice(gpus, "lox")
+check(adv.recommended_image == "lox-nvidia" and adv.hybrid, "hybrid RTX laptop -> lox-nvidia + hybrid hint")
+check(b.driver_advice([b.Gpu("x", "10de", "1b80", "nouveau", True)], "lox").recommended_image == "lox",
+      "GTX 1080 (Pascal) -> stay on lox (open driver can't run it)")
+check(b.driver_advice([b.Gpu("x", "1002", "73bf", "amdgpu", True)], "lox-nvidia").recommended_image == "lox",
+      "AMD on lox-nvidia -> recommend lox")
+check("virtual machine" in " ".join(b.driver_advice([b.Gpu("x", "1414", "5353", "hyperv_drm", True)], "lox").details),
+      "Hyper-V VM recognised")
+
+# --- image status parsing ------------------------------------------------------------
+st = b.parse_bootc_status({"status": {"booted": {"image": {"image": {"image": "ghcr.io/joshymicmac/lox:latest"},
+                                                              "version": "latest.20261210"}},
+                                      "rollback": {"image": {}}, "staged": None}})
+st.base_image = "ghcr.io/ublue-os/bazzite:stable@sha256:abc"
+check((st.image_name, st.registry_path, st.tag, st.rollback_available, st.frozen) ==
+      ("lox", "ghcr.io/joshymicmac", "latest", True, True), "bootc status parsed")
+check(b.switch_command(st, "lox-nvidia") == ["pkexec", "bootc", "switch", "ghcr.io/joshymicmac/lox-nvidia:latest"],
+      "switch command targets the same registry and tag")
+st2 = b.parse_rpm_ostree_status({"deployments": [
+    {"booted": True, "container-image-reference": "ostree-image-signed:docker://ghcr.io/joshymicmac/lox-nvidia:latest",
+     "version": "x"}, {"booted": False}]})
+check(st2.image_name == "lox-nvidia" and st2.rollback_available, "rpm-ostree status parsed")
+
+# --- live GitHub ------------------------------------------------------------------------
+if "--online" in sys.argv:
+    latest = b.latest_ge()
+    check(latest is not None and latest.tarball_name.endswith("x86_64.tar.gz") and latest.checksum_url.endswith("sha512sum"),
+          f"latest GE-Proton parsed: {latest and latest.tag}")
+    rels = b.ge_releases(5)
+    check(len(rels) >= 3 and all(r.tarball_url for r in rels), f"release list parsed: {[r.tag for r in rels]}")
+
+shutil.rmtree(TMP, ignore_errors=True)
+print(f"\n{'all passed' if not failures else f'{failures} FAILED'}")
+sys.exit(1 if failures else 0)

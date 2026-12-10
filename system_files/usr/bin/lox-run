@@ -26,6 +26,7 @@ Usage:
 Options:
   --runner proton|wine   runner for this launch (default: \$LOX_RUNNER = ${LOX_RUNNER:-proton})
   --proton VERSION       Proton for this launch: GE-Proton (latest), UMU-Proton, or a path
+  --dgpu                 run on the dedicated GPU (hybrid-graphics laptops)
   --prefix KEY           use the prefix named KEY instead of the automatic one
   --print-prefix         print the prefix path for FILE and exit
   --open-prefix          open the prefix's C: drive in the file manager
@@ -261,10 +262,21 @@ sync_menu() {
 
 # Run the program and wait for it, then pick up any shortcuts it created
 # (an installer finishing, or an app adding entries on first run).
+# Hybrid graphics (laptops): render on the dedicated GPU instead of the integrated one.
+use_dgpu() {
+    [[ ${LOX_DGPU:-0} == 1 ]] || return 0
+    export DRI_PRIME=1 # Mesa (AMD/Intel dGPU), also picks the Vulkan device order
+    if [[ -e /proc/driver/nvidia/version ]]; then
+        export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia __VK_LAYER_NV_optimus=NVIDIA_only
+    fi
+    log "using the dedicated GPU"
+}
+
 launch() {
     local file=$1 rc=0
     shift
     build_cmd "$file"
+    use_dgpu
     case $RUNNER in
         proton)
             command -v umu-run >/dev/null || die "umu-run not found; try --runner wine"
@@ -319,6 +331,9 @@ write_app_conf_template() {
 # Text/UI scale: auto (follow the desktop), off (Wine default 96), or a DPI like 120 (=125%)
 #LOX_DPI=auto
 
+# Hybrid-graphics laptops: 1 = always run this app on the dedicated GPU
+#LOX_DGPU=0
+
 # Always make sure these winetricks verbs are installed (space separated), e.g.
 #LOX_EXTRA_DEPS="vcrun2022 d3dx9 xact"
 
@@ -335,11 +350,12 @@ EOF
 main() {
     load_config
 
-    local runner_override="" proton_override="" prefix_override="" action=run
+    local runner_override="" proton_override="" prefix_override="" dgpu_override="" action=run
     while (($#)); do
         case $1 in
             --runner) runner_override=${2:?--runner needs a value}; shift 2 ;;
             --proton) proton_override=${2:?--proton needs a value}; shift 2 ;;
+            --dgpu) dgpu_override=1; shift ;;
             --prefix) prefix_override=${2:?--prefix needs a value}; shift 2 ;;
             --print-prefix) action=print; shift ;;
             --open-prefix) action=open; shift ;;
@@ -373,6 +389,7 @@ main() {
     load_app_config
     RUNNER=${runner_override:-$LOX_RUNNER}
     [[ -n $proton_override ]] && LOX_PROTON=$proton_override
+    [[ -n $dgpu_override ]] && LOX_DGPU=1
     export WINEPREFIX="$PREFIX"
     # Lox makes menu entries itself (sync_menu); Wine's winemenubuilder would add
     # duplicates and register Windows apps as handlers for Linux file types.
