@@ -25,6 +25,10 @@ Newest entries first. Each session: what changed, what was decided, and what is 
     and Windows apps taking over Linux file associations.
   - New: `lox-run --sync-menu FILE`, Dolphin action "Add installed shortcuts to app menu", `LOX_MENU_SYNC=0` to turn it off.
 
+- **Desktop only (user decision):** Lox uses Bazzite's *desktop* images, which have no Game Mode
+  (that's only in `bazzite-deck`). `build.sh` also removes the Steam autostart, the Bazzite Portal
+  welcome app and the Bazzite announcement popup. Steam stays installed.
+
 ### NOT verified yet
 - [ ] Icon extraction (`wrestool -x -t 14` + `icotool`) on a real Linux system; only the fallback icon was exercised on Windows.
 - [ ] KDE picks up new `.desktop` files without logging out (should: kbuildsycoca watches the folder).

@@ -18,6 +18,14 @@ dnf5 install -y \
     wine \
     icoutils
 
+### Desktop only: no Bazzite login extras
+# Lox boots to a plain KDE desktop. Steam stays installed but no longer starts
+# at login, and the Bazzite welcome app / announcement popup are removed.
+rm -f \
+    /etc/skel/.config/autostart/steam.desktop \
+    /etc/skel/.config/autostart/bazzite-portal.desktop \
+    /etc/xdg/autostart/bazzite-announcement.desktop
+
 ### binfmt_misc
 # Fedora's wine-systemd subpackage registers MZ files to /usr/bin/wine.
 # Mask it so our rule (/usr/lib/binfmt.d/lox-exe.conf -> lox-run) is the only one.
