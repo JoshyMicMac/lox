@@ -29,7 +29,20 @@ Newest entries first. Each session: what changed, what was decided, and what is 
   (that's only in `bazzite-deck`). `build.sh` also removes the Steam autostart, the Bazzite Portal
   welcome app and the Bazzite announcement popup. Steam stays installed.
 
+- **Windows-like defaults + 1440p text** (`build_files/kde-defaults.sh`, merged into `/etc/xdg` with `kwriteconfig6`):
+  - Ctrl+Shift+Esc → Plasma System Monitor ("Task Manager"); Num Lock on at login.
+  - Already Windows-like in Plasma 6, so left alone: Meta+E, Meta+D, Meta+L, Alt+Tab, double-click, bottom taskbar.
+  - Startup apps: System Settings → Autostart already covers this. Nothing to add for now.
+  - Text: `XwaylandClientsScale=true` (X11/Wine/Electron apps aren't upscaled → no blur), RGB subpixel AA +
+    slight hinting in `kdeglobals` and fontconfig (ClearType-like; OLED users may prefer "None").
+  - Wine side: `lox-run` sets each prefix's `LogPixels` from the desktop's `Xft.dpi` (125% → 120 DPI),
+    once per scale change. `LOX_DPI=auto|off|<dpi>`.
+
 ### NOT verified yet
+- [ ] `/etc/xdg/kglobalshortcutsrc` `[services][org.kde.plasma-systemmonitor.desktop]` is honoured by kglobalaccel for new users.
+- [ ] KWin publishes `Xft.dpi` via xrdb under Wayland with `XwaylandClientsScale=true` (the auto-DPI depends on it), and `xrdb` is installed.
+- [ ] `umu-run reg add …` works (same open question as `msiexec`/`winecfg`).
+- [ ] Text actually looks sharp at 1440p/125% on real hardware (a VM can't judge this well).
 - [ ] Icon extraction (`wrestool -x -t 14` + `icotool`) on a real Linux system; only the fallback icon was exercised on Windows.
 - [ ] KDE picks up new `.desktop` files without logging out (should: kbuildsycoca watches the folder).
 - [ ] umu-created prefixes keep `drive_c` directly in `$PREFIX` (umu adds a `pfx -> .` link), as the sync assumes.
@@ -104,14 +117,11 @@ Order is a suggestion. Each item should stay a thin layer (config files + small 
    - Image: show `bootc status`, update, rollback.
    - Drivers: detect the GPU with `lspci`. If NVIDIA is found on the non-nvidia image, offer `bootc switch` to
      `lox-nvidia` (and back). That way "driver management" is just choosing an image, with nothing compiled here.
-4. **Windows-like defaults** (config files only, in `/etc/xdg`):
-   - Task manager: Plasma System Monitor on Ctrl+Shift+Esc (`kglobalshortcutsrc`).
-   - Startup apps: point users at System Settings → Autostart; maybe a "Startup apps" entry.
-   - Mouse: libinput accel profile `adaptive` (closest to Windows "Enhance pointer precision"), pointer speed default.
-   - Bottom taskbar, Windows-style keyboard shortcuts (Win+E → Dolphin, Win+D, Win+L).
-5. **1440p blurry text**: ship `/etc/xdg/kwinrc` `[Xwayland] XwaylandClientsScale=true` ("apply
-   scaling themselves") and font defaults (`kdeglobals`: hintslight, RGB subpixel). For Wine apps
-   under scaling, set the prefix DPI (`LogPixels`) from the KDE scale factor in `lox-run`.
+4. ~~**Windows-like defaults**~~ and 5. ~~**1440p blurry text**~~: first pass done (see above).
+   Left over: **mouse feel**. KDE's default (libinput "adaptive") is already the counterpart of Windows'
+   "Enhance pointer precision". KWin only stores pointer settings per device, so a global default needs a small
+   login script that writes `kcminputrc` per detected mouse. Best done as a toggle in the future Lox
+   settings/updater app ("Windows-style acceleration / Raw (flat)"), not as a silent default.
 6. **Sandboxing (stretch)**: run prefixes under `bwrap` with only the prefix, the app's folder and
    `~/Downloads` visible. Opt-out per app in `app.conf`. Needs care with umu's pressure-vessel (already
    a container; check for nested-namespace issues).

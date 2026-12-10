@@ -161,6 +161,46 @@ run_winetricks() {
     fi
 }
 
+# Run a Wine built-in tool (reg, wineboot, ...) inside the prefix with the current runner.
+run_wine_tool() {
+    if [[ $RUNNER == proton ]]; then
+        PROTONPATH="$LOX_PROTON" GAMEID="${GAMEID:-umu-default}" umu-run "$@"
+    else
+        wine "$@"
+    fi
+}
+
+# Desktop scale as X11 DPI (KWin publishes Xft.dpi when X apps scale themselves).
+desktop_dpi() {
+    local dpi=""
+    command -v xrdb >/dev/null 2>&1 || return 1
+    dpi=$(xrdb -query 2>/dev/null | awk '/^Xft\.dpi:/ { print int($2); exit }')
+    [[ $dpi =~ ^[0-9]+$ ]] && ((dpi >= 96 && dpi <= 384)) || return 1
+    printf '%s' "$dpi"
+}
+
+# Wine assumes 96 DPI (100%). On a 125%/150% desktop, Windows apps then look tiny;
+# give the prefix the desktop's DPI instead. Re-applied only when the scale changes.
+ensure_dpi() {
+    local dpi stamp="$PREFIX/.lox/dpi"
+    case ${LOX_DPI:-auto} in
+        off) return 0 ;;
+        auto) dpi=$(desktop_dpi) || return 0 ;;
+        *) dpi=$LOX_DPI ;;
+    esac
+    [[ -f $stamp && $(<"$stamp") == "$dpi" ]] && return 0
+    if [[ ! -f $stamp && $dpi == 96 ]]; then # new prefix, Wine's default already
+        printf '96' >"$stamp"
+        return 0
+    fi
+    log "setting prefix DPI to ${dpi}"
+    if run_wine_tool reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d "$dpi" /f; then
+        printf '%s' "$dpi" >"$stamp"
+    else
+        log "warning: could not set prefix DPI"
+    fi
+}
+
 ensure_deps() {
     local exe=$1 verb done_file="$PREFIX/.lox/deps.done"
     local -a missing=()
@@ -276,6 +316,9 @@ write_app_conf_template() {
 # Install real .NET Framework 4.8 when the app needs it (slow; wine-mono is used otherwise)
 #LOX_DOTNET=0
 
+# Text/UI scale: auto (follow the desktop), off (Wine default 96), or a DPI like 120 (=125%)
+#LOX_DPI=auto
+
 # Always make sure these winetricks verbs are installed (space separated), e.g.
 #LOX_EXTRA_DEPS="vcrun2022 d3dx9 xact"
 
@@ -359,6 +402,7 @@ main() {
         winecfg) flock -u 9; build_cmd winecfg; launch winecfg ;;
         winetricks) flock -u 9; run_winetricks "$@"; exit $? ;;
     esac
+    ensure_dpi
     ensure_deps "$abs"
     flock -u 9
     exec 9>&-

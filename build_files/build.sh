@@ -26,6 +26,9 @@ rm -f \
     /etc/skel/.config/autostart/bazzite-portal.desktop \
     /etc/xdg/autostart/bazzite-announcement.desktop
 
+### KDE defaults (Windows-like behaviour, sharp text on fractional scaling)
+/ctx/kde-defaults.sh
+
 ### binfmt_misc
 # Fedora's wine-systemd subpackage registers MZ files to /usr/bin/wine.
 # Mask it so our rule (/usr/lib/binfmt.d/lox-exe.conf -> lox-run) is the only one.
