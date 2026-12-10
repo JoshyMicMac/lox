@@ -4,6 +4,35 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 
 ---
 
+## 2026-12-10 (later): Repo published, first CI build, app-menu entries
+
+### Done
+- Repo is public at https://github.com/JoshyMicMac/lox.
+- **First CI build:** for both `lox` and `lox-nvidia`, the steps through *Build Image* passed. That means `dnf5 install wine` on top of
+  Bazzite, `build.sh`, and `bootc container lint` all succeeded. (Rechunk/push were still running when this was written.)
+- Disk-image workflow now logs root podman into GHCR, so it works while the package is still private.
+  The first PR-triggered disk build failed with `403 Forbidden` because no image had been pushed yet. That was expected.
+- **Kickoff/KRunner entries (requirement 5):** new `/usr/libexec/lox/lox-menu-sync` (Python, stdlib only):
+  - parses `.lnk` files in the prefix's Start Menu + Desktop folders (LinkInfo path, environment-variable
+    block, relative-path fallback). Tested against the 185 real shortcuts on a Windows 11 PC: 153 resolve, and
+    the other 32 are Windows' own ID-list-only system shortcuts, which installers don't make.
+  - writes `~/.local/share/applications/lox-<prefix>-<name>.desktop` → `lox-run --prefix <key> -- <exe>`,
+    with the icon extracted by `wrestool`/`icotool`. It skips uninstallers, help files and `C:\windows`
+    programs, and removes entries whose shortcut has disappeared (uninstalled apps).
+  - `lox-run` no longer `exec`s the runner. It waits for it, runs the sync, then exits with the program's exit code.
+    Sends a desktop notification "Added to the app menu: <name>".
+  - Wine's `winemenubuilder` is disabled for both runners (`WINEDLLOVERRIDES`) to avoid duplicate entries
+    and Windows apps taking over Linux file associations.
+  - New: `lox-run --sync-menu FILE`, Dolphin action "Add installed shortcuts to app menu", `LOX_MENU_SYNC=0` to turn it off.
+
+### NOT verified yet
+- [ ] Icon extraction (`wrestool -x -t 14` + `icotool`) on a real Linux system; only the fallback icon was exercised on Windows.
+- [ ] KDE picks up new `.desktop` files without logging out (should: kbuildsycoca watches the folder).
+- [ ] umu-created prefixes keep `drive_c` directly in `$PREFIX` (umu adds a `pfx -> .` link), as the sync assumes.
+- [ ] Shortcut user folder: Proton prefixes use `steamuser`, system Wine uses `$USER`. Both folders are scanned.
+
+---
+
 ## 2026-12-10: Scaffold + minimal image
 
 ### Done
@@ -64,9 +93,7 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 Order is a suggestion. Each item should stay a thin layer (config files + small scripts).
 
 1. **First real build + VM test**: work through the "NOT verified" list above.
-2. **Kickoff/KRunner integration** (requirement 5): after a `lox-run` installer exits, scan the
-   prefix's Start Menu `.lnk` files and write `~/.local/share/applications/lox-<key>-*.desktop`
-   with `Exec=lox-run -- <target.exe>` and the icon extracted with `wrestool`/`icotool`.
+2. ~~**Kickoff/KRunner integration**~~: done, see the entry above. Still to do: verify it in a VM.
 3. **"Lox Updater" (Proton/Wine + drivers)**: a small Plasma/Kirigami or Python-Qt app, or a
    `ujust` menu first:
    - Proton: list/pin GE-Proton versions (umu already handles "latest"), clear old ones.

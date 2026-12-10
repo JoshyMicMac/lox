@@ -8,7 +8,7 @@ set -ouex pipefail
 cp -avf "/ctx/system_files"/. /
 
 # The repo may be checked out on Windows, where git does not keep the exec bit.
-chmod 0755 /usr/bin/lox-run
+chmod 0755 /usr/bin/lox-run /usr/libexec/lox/lox-menu-sync
 
 ### Packages
 # - wine:     Fedora's system Wine. Fallback runner + the plain `wine` command.

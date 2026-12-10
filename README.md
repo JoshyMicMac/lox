@@ -55,6 +55,7 @@ Dolphin right-click → "Windows app" ────┘          │           └
 | Shell execution of `.exe` | `system_files/usr/lib/binfmt.d/lox-exe.conf` (Fedora's `wine.conf` is masked in `build.sh`) |
 | Double-click association | `system_files/usr/share/applications/lox-run.desktop` + `/etc/xdg/mimeapps.list` merge in `build.sh` |
 | Right-click menu | `system_files/usr/share/kio/servicemenus/lox-exe.desktop` |
+| Kickoff/KRunner entries for installed apps | `system_files/usr/libexec/lox/lox-menu-sync` (turns the prefix's Start Menu `.lnk` files into `.desktop` files) |
 | Defaults | `system_files/usr/share/lox/lox.conf` |
 | Real `.exe` icons as thumbnails | `icoutils` + KDE's `windowsexethumbnail` plugin |
 

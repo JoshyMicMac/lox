@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Service
 MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-shortcut;
-Actions=runProton;runUmuProton;runWine;_SEPARATOR_;openPrefix;appSettings;winecfg;installVcRedist;winetricks;
+Actions=runProton;runUmuProton;runWine;_SEPARATOR_;openPrefix;syncMenu;appSettings;winecfg;installVcRedist;winetricks;
 X-KDE-Submenu=Windows app (Lox)
 Icon=application-x-ms-dos-executable
 
@@ -24,6 +24,11 @@ Exec=lox-run --runner wine -- %f
 Name=Open prefix folder (C: drive)
 Icon=folder-open
 Exec=lox-run --open-prefix -- %f
+
+[Desktop Action syncMenu]
+Name=Add installed shortcuts to app menu
+Icon=view-refresh
+Exec=lox-run --sync-menu -- %f
 
 [Desktop Action appSettings]
 Name=App settings…

@@ -32,6 +32,7 @@ Options:
   --settings             open the per-app settings file in a text editor
   --winecfg              run winecfg inside the app's prefix
   --winetricks [VERBS]   run winetricks inside the app's prefix
+  --sync-menu            refresh the app-menu entries made from the prefix's shortcuts
   --list                 list all prefixes
   -h, --help             show this help
 
@@ -208,8 +209,20 @@ build_cmd() {
     esac
 }
 
+# Turn the prefix's Start Menu / Desktop shortcuts into Kickoff + KRunner entries.
+sync_menu() {
+    local helper=/usr/libexec/lox/lox-menu-sync line
+    [[ ${LOX_MENU_SYNC:-1} == 1 && -x $helper ]] || return 0
+    while IFS=$'\t' read -r _ line; do
+        [[ -n $line ]] && notify "Added to the app menu" "$line"
+    done < <("$helper" "$PREFIX" "$KEY" 2>/dev/null || true)
+    return 0
+}
+
+# Run the program and wait for it, then pick up any shortcuts it created
+# (an installer finishing, or an app adding entries on first run).
 launch() {
-    local file=$1
+    local file=$1 rc=0
     shift
     build_cmd "$file"
     case $RUNNER in
@@ -219,15 +232,19 @@ launch() {
             export GAMEID="${GAMEID:-umu-default}"
             export STORE="${STORE:-none}"
             log "running with ${PROTONPATH} (umu) in ${PREFIX}"
-            exec umu-run "${CMD[@]}" "$@"
+            umu-run "${CMD[@]}" "$@" || rc=$?
             ;;
         wine)
             command -v wine >/dev/null || die "wine not found; try --runner proton"
             log "running with $(wine --version 2>/dev/null || echo wine) in ${PREFIX}"
-            exec wine "${CMD[@]}" "$@"
+            wine "${CMD[@]}" "$@" || rc=$?
+            # wine returns when the first process exits; installers often spawn more.
+            wineserver --wait 2>/dev/null || true
             ;;
         *) die "unknown runner '${RUNNER}' (use proton or wine)" ;;
     esac
+    sync_menu
+    exit "$rc"
 }
 
 # ------------------------------------------------------------------- main ----
@@ -285,6 +302,7 @@ main() {
             --open-prefix) action=open; shift ;;
             --settings) action=settings; shift ;;
             --winecfg) action=winecfg; shift ;;
+            --sync-menu) action=syncmenu; shift ;;
             --winetricks) action=winetricks; shift ;;
             --list) list_prefixes; exit 0 ;;
             --version) echo "$LOX_VERSION"; exit 0 ;;
@@ -313,6 +331,9 @@ main() {
     RUNNER=${runner_override:-$LOX_RUNNER}
     [[ -n $proton_override ]] && LOX_PROTON=$proton_override
     export WINEPREFIX="$PREFIX"
+    # Lox makes menu entries itself (sync_menu); Wine's winemenubuilder would add
+    # duplicates and register Windows apps as handlers for Linux file types.
+    export WINEDLLOVERRIDES="winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
 
     # When started from the desktop there is no terminal: keep a log per app.
     if [[ ! -t 2 ]]; then
@@ -321,6 +342,7 @@ main() {
     fi
 
     case $action in
+        syncmenu) sync_menu; exit 0 ;;
         open) mkdir -p "$PREFIX/drive_c"; open_path "$PREFIX/drive_c"; exit 0 ;;
         settings)
             [[ -f "$PREFIX/.lox/app.conf" ]] || write_app_conf_template

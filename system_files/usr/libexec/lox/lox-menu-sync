@@ -1,0 +1,328 @@
+#!/usr/bin/python3
+"""lox-menu-sync: turn a prefix's Windows shortcuts into Kickoff/KRunner entries.
+
+    lox-menu-sync PREFIX_DIR KEY
+
+Scans the Start Menu and Desktop folders inside the prefix for .lnk files,
+and for each one that points at a program inside the prefix writes
+~/.local/share/applications/lox-<KEY>-<name>.desktop that runs it through
+lox-run. Entries whose target disappeared (app uninstalled) are removed.
+Prints one line per added entry: "added<TAB>Name".
+
+Proton disables Wine's own winemenubuilder, and Lox disables it for the
+system Wine runner as well, so this is the only place menu entries come from.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+DATA_HOME = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+APPS_DIR = DATA_HOME / "applications"
+ICON_DIR = DATA_HOME / "lox" / "icons"
+
+# Shortcuts we never want in the menu.
+SKIP_NAME = re.compile(r"uninstal|unins\d|readme|release notes|license|manual|help|website|homepage", re.I)
+RUNNABLE = (".exe", ".msc", ".bat", ".cmd")
+
+
+# ------------------------------------------------------------ .lnk parsing --
+# Format: [MS-SHLLINK] https://learn.microsoft.com/openspecs/windows_protocols/ms-shllink
+
+def _cstr(buf: bytes, off: int, wide: bool) -> str:
+    if wide:
+        end = off
+        while end + 1 < len(buf) and buf[end:end + 2] != b"\0\0":
+            end += 2
+        return buf[off:end].decode("utf-16-le", "replace")
+    end = buf.find(b"\0", off)
+    return buf[off:end if end >= 0 else len(buf)].decode("cp1252", "replace")
+
+
+def parse_lnk(data: bytes) -> dict | None:
+    if len(data) < 0x4C or struct.unpack_from("<I", data, 0)[0] != 0x4C:
+        return None
+    flags = struct.unpack_from("<I", data, 0x14)[0]
+    off = 0x4C
+    if flags & 0x1:  # HasLinkTargetIDList
+        off += 2 + struct.unpack_from("<H", data, off)[0]
+    target = ""
+    if flags & 0x2:  # HasLinkInfo
+        li = off
+        li_size, li_hdr, li_flags = struct.unpack_from("<III", data, li)
+        if li_flags & 0x1:  # VolumeIDAndLocalBasePath
+            base_off = struct.unpack_from("<I", data, li + 0x10)[0]
+            suffix_off = struct.unpack_from("<I", data, li + 0x18)[0]
+            if li_hdr >= 0x24:
+                base_u, suffix_u = struct.unpack_from("<II", data, li + 0x1C)
+                target = _cstr(data, li + base_u, True) + _cstr(data, li + suffix_u, True)
+            else:
+                target = _cstr(data, li + base_off, False) + _cstr(data, li + suffix_off, False)
+        off += li_size
+    wide = bool(flags & 0x80)  # IsUnicode
+    fields = {}
+    for bit, name in ((0x4, "name"), (0x8, "relpath"), (0x10, "workdir"), (0x20, "args"), (0x40, "icon")):
+        if flags & bit:
+            count = struct.unpack_from("<H", data, off)[0]
+            off += 2
+            size = count * 2 if wide else count
+            raw = data[off:off + size]
+            fields[name] = raw.decode("utf-16-le" if wide else "cp1252", "replace")
+            off += size
+    # ExtraData blocks: EnvironmentVariableDataBlock holds targets like %ProgramFiles%\App\app.exe
+    env_target = ""
+    while off + 8 <= len(data):
+        size, sig = struct.unpack_from("<II", data, off)
+        if size < 8:
+            break
+        if sig == 0xA0000001 and size >= 0x314:
+            env_target = _cstr(data, off + 8 + 260, True) or _cstr(data, off + 8, False)
+        off += size
+    return {"target": target, "env_target": env_target, **fields}
+
+
+# ---------------------------------------------------------- path mapping ----
+
+def resolve_ci(root: Path, rel_parts: list[str]) -> Path | None:
+    """Follow rel_parts below root, matching each component case-insensitively."""
+    cur = root
+    for part in rel_parts:
+        if not part:
+            continue
+        nxt = cur / part
+        if not nxt.exists():
+            try:
+                match = next((c for c in cur.iterdir() if c.name.lower() == part.lower()), None)
+            except OSError:
+                return None
+            if match is None:
+                return None
+            nxt = match
+        cur = nxt
+    return cur
+
+
+WIN_ENV = {
+    "programfiles": r"C:\Program Files",
+    "programfiles(x86)": r"C:\Program Files (x86)",
+    "programw6432": r"C:\Program Files",
+    "commonprogramfiles": r"C:\Program Files\Common Files",
+    "programdata": r"C:\ProgramData",
+    "allusersprofile": r"C:\ProgramData",
+    "systemroot": r"C:\windows",
+    "windir": r"C:\windows",
+    "systemdrive": "C:",
+    "public": r"C:\users\Public",
+}
+
+
+def expand_env(prefix: Path, winpath: str) -> str:
+    user = os.environ.get("USER") or "steamuser"
+    users = prefix / "drive_c" / "users"
+    if users.is_dir() and not (users / user).is_dir() and (users / "steamuser").is_dir():
+        user = "steamuser"  # Proton prefixes always use this name
+    table = dict(WIN_ENV)
+    profile = rf"C:\users\{user}"
+    table.update({
+        "userprofile": profile,
+        "appdata": profile + r"\AppData\Roaming",
+        "localappdata": profile + r"\AppData\Local",
+        "homedrive": "C:",
+        "homepath": rf"\users\{user}",
+    })
+    return re.sub(r"%([^%]+)%", lambda m: table.get(m.group(1).lower(), m.group(0)), winpath)
+
+
+def win_to_unix(prefix: Path, winpath: str) -> Path | None:
+    winpath = expand_env(prefix, winpath.strip().strip('"'))
+    m = re.match(r"^([A-Za-z]):[\\/](.*)$", winpath)
+    if not m:
+        return None
+    drive = resolve_ci(prefix / "dosdevices", [m.group(1).lower() + ":"])
+    root = drive.resolve() if drive and drive.exists() else None
+    if root is None:
+        if m.group(1).lower() != "c":
+            return None
+        root = prefix / "drive_c"
+    return resolve_ci(root, re.split(r"[\\/]+", m.group(2)))
+
+
+# ------------------------------------------------------------- .desktop -----
+
+def desktop_quote(arg: str) -> str:
+    """Quote one Exec argument per the Desktop Entry spec."""
+    if arg and not re.search(r'[\s"\'\\><~|&;$*?#()`=%]', arg):
+        return arg
+    inner = re.sub(r'(["`$\\])', r"\\\1", arg)
+    # Exec is a 'string' value, so every backslash is escaped once more.
+    return '"' + inner.replace("\\", "\\\\").replace("%", "%%") + '"'
+
+
+def split_win_args(args: str) -> list[str]:
+    out, cur, quoted, have = [], [], False, False
+    for ch in args:
+        if ch == '"':
+            quoted, have = not quoted, True
+        elif ch.isspace() and not quoted:
+            if cur or have:
+                out.append("".join(cur))
+            cur, have = [], False
+        else:
+            cur.append(ch)
+    if cur or have:
+        out.append("".join(cur))
+    return out
+
+
+def slug(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return s[:40] or "app"
+
+
+def extract_icon(exe: Path, ident: str) -> str:
+    """Extract the largest icon from exe into ICON_DIR; return a path or a theme name."""
+    fallback = "application-x-ms-dos-executable"
+    if not (shutil.which("wrestool") and shutil.which("icotool")):
+        return fallback
+    out = ICON_DIR / f"{ident}.png"
+    if out.exists():
+        return str(out)
+    ICON_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        ico = Path(tmp) / "icon.ico"
+        res = subprocess.run(["wrestool", "-x", "-t", "14", str(exe)], capture_output=True)
+        if res.returncode != 0 or not res.stdout:
+            return fallback
+        # wrestool concatenates all icon groups; icotool reads the first one.
+        ico.write_bytes(res.stdout)
+        if subprocess.run(["icotool", "-x", "-o", tmp, str(ico)], capture_output=True).returncode != 0:
+            return fallback
+        pngs = list(Path(tmp).glob("*.png"))
+        if not pngs:
+            return fallback
+
+        def size(p: Path) -> tuple[int, int]:
+            m = re.search(r"_(\d+)x\d+x(\d+)\.png$", p.name)
+            return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+        shutil.copyfile(max(pngs, key=size), out)
+    return str(out)
+
+
+def shortcut_dirs(prefix: Path) -> list[Path]:
+    c = prefix / "drive_c"
+    dirs = [
+        c / "ProgramData/Microsoft/Windows/Start Menu/Programs",
+        c / "users/Public/Desktop",
+    ]
+    users = c / "users"
+    if users.is_dir():
+        for u in users.iterdir():
+            dirs.append(u / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs")
+            dirs.append(u / "Desktop")
+    return [d for d in dirs if d.is_dir()]
+
+
+def sync(prefix: Path, key: str) -> int:
+    APPS_DIR.mkdir(parents=True, exist_ok=True)
+    wanted: dict[Path, str] = {}
+    seen_targets: set[Path] = set()
+
+    for d in shortcut_dirs(prefix):
+        for lnk in sorted(d.rglob("*.lnk")):
+            name = lnk.stem
+            if SKIP_NAME.search(name):
+                continue
+            try:
+                info = parse_lnk(lnk.read_bytes())
+            except (OSError, struct.error):
+                continue
+            if not info:
+                continue
+            target = None
+            if info["target"]:
+                target = win_to_unix(prefix, info["target"])
+            if target is None and info["env_target"]:
+                target = win_to_unix(prefix, info["env_target"])
+            if target is None and info.get("relpath"):
+                rel = resolve_ci(lnk.parent, re.split(r"[\\/]+", info["relpath"]))
+                target = rel.resolve() if rel else None
+            if target is None or not target.is_file() or target.suffix.lower() not in RUNNABLE:
+                continue
+            if SKIP_NAME.search(target.name) or target in seen_targets:
+                continue
+            # Wine's built-in programs (C:\windows\...) don't belong in the menu.
+            if (prefix / "drive_c" / "windows") in target.parents:
+                continue
+            seen_targets.add(target)
+
+            ident = f"lox-{slug(key)}-{slug(name)}"
+            icon_src = target
+            if info.get("icon"):
+                icon_path = win_to_unix(prefix, info["icon"].split(",")[0])
+                if icon_path and icon_path.suffix.lower() in (".exe", ".dll") and icon_path.is_file():
+                    icon_src = icon_path
+            icon = extract_icon(icon_src, hashlib.sha1(str(icon_src).encode()).hexdigest()[:12])
+
+            # "@shell32.dll,-22533"-style names are resource ids, not text.
+            comment = info.get("name") or ""
+            if not comment or comment.startswith("@"):
+                comment = "Windows application"
+            comment = comment.replace("\n", " ")
+            argv = ["lox-run", "--prefix", key, "--", str(target)] + split_win_args(info.get("args", ""))
+            workdir = win_to_unix(prefix, info["workdir"]) if info.get("workdir") else target.parent
+            lines = [
+                "[Desktop Entry]",
+                "Type=Application",
+                f"Name={name}",
+                f"Comment={comment}",
+                "Exec=" + " ".join(desktop_quote(a) for a in argv),
+                f"Path={workdir or target.parent}",
+                f"Icon={icon}",
+                "Terminal=false",
+                "StartupNotify=true",
+                f"StartupWMClass={target.name.lower()}",
+                "Categories=Wine;X-Lox;",
+                f"X-Lox-Prefix={key}",
+                "",
+            ]
+            wanted[APPS_DIR / f"{ident}.desktop"] = "\n".join(lines)
+
+    changed = 0
+    for path, text in wanted.items():
+        new = not path.exists()
+        if new or path.read_text(errors="replace") != text:
+            path.write_text(text)
+            changed += 1
+            if new:
+                print(f"added\t{text.split('Name=', 1)[1].splitlines()[0]}")
+    # Drop entries for this prefix that no longer have a shortcut (uninstalled apps).
+    for old in APPS_DIR.glob(f"lox-{slug(key)}-*.desktop"):
+        if old not in wanted:
+            old.unlink()
+            changed += 1
+    if changed and shutil.which("update-desktop-database"):
+        subprocess.run(["update-desktop-database", str(APPS_DIR)], capture_output=True)
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[0] == "--parse":  # debugging aid
+        print(parse_lnk(Path(argv[1]).read_bytes()))
+        return 0
+    if len(argv) != 2:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return sync(Path(argv[0]), argv[1])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
