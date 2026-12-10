@@ -1,0 +1,9 @@
+[Unit]
+Description=Lox: raw mouse motion while a fullscreen app is focused
+# Started/stopped by the KWin script "lox-mouse-raw".
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/lox/lox-mouse ctl raw
+ExecStop=/usr/libexec/lox/lox-mouse ctl windows

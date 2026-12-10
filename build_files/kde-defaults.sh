@@ -22,9 +22,13 @@ kset kcminputrc Keyboard NumLock 0
 # Plasma 6 already matches Windows here, so these are left at KDE defaults:
 #   Meta+E Dolphin, Meta+D show desktop, Meta+L lock, Alt+Tab, Alt+F4,
 #   double-click to open, bottom taskbar, min/max/close on the right.
-# Mouse: KDE's default libinput "adaptive" profile is the equivalent of Windows'
-# "Enhance pointer precision" (on). KWin only stores pointer settings per device,
-# so there is no global default to set here; see PROJECT_LOG roadmap.
+# Mouse: lox-mouse.service applies the real Windows curve and sends motion through
+# the virtual device "Lox Windows Pointer" (USB id 1209:0001 = 4617:1). KWin must
+# not accelerate it a second time: flat profile, speed 0 (= exactly 1:1).
+kset kcminputrc "Libinput/4617/1/Lox Windows Pointer" PointerAccelerationProfile 1
+kset kcminputrc "Libinput/4617/1/Lox Windows Pointer" PointerAcceleration 0
+# Raw 1:1 motion while a fullscreen window is focused (games), like Windows raw input.
+kset kwinrc Plugins lox-mouse-rawEnabled true
 
 ### Sharp text at 1440p with fractional scaling (e.g. 125%)
 # X11 apps (incl. Wine/Proton games and Electron apps on XWayland) render at the

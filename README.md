@@ -58,6 +58,7 @@ Dolphin right-click → "Windows app" ────┘          │           └
 | Kickoff/KRunner entries for installed apps | `system_files/usr/libexec/lox/lox-menu-sync` (turns the prefix's Start Menu `.lnk` files into `.desktop` files) |
 | Defaults | `system_files/usr/share/lox/lox.conf` |
 | Real `.exe` icons as thumbnails | `icoutils` + KDE's `windowsexethumbnail` plugin |
+| Windows mouse acceleration | `src/lox-mouse/` (service), `tools/winmouse/` (measurements + reference model) |
 
 **Prefix keys.** Installers (`*setup*.exe`, `*install*.exe`, `.msi`) are keyed by product name, so
 `SomeApp-Setup-2.1.exe` and `SomeApp-Setup-2.2.exe` share the prefix `someapp`. Anything run from
@@ -78,7 +79,23 @@ app's settings, or use right-click → *Install Visual C++ runtime* / *Install c
 - User defaults: `~/.config/lox/lox.conf`. Admin defaults: `/etc/lox/lox.conf`.
 - `lox-run --help` lists every option.
 
+### Windows mouse acceleration (`lox-mouse`)
+
+The mouse moves exactly like Windows 10/11 with "Enhance pointer precision" on (default settings).
+The algorithm was measured on a real Windows 11 PC (`tools/winmouse/`). The resulting model reproduces all
+122 recorded runs pixel for pixel, and the C implementation matches that model on 26,400 test reports
+(the test runs in every image build).
+
+- `lox-mouse.service` (root) grabs each physical mouse, applies the Windows curve, and sends the result
+  through a virtual mouse "Lox Windows Pointer" that KDE keeps at flat 1:1.
+- While a fullscreen window is focused (games), motion is raw 1:1, like Windows games using raw input
+  (KWin script `lox-mouse-raw`). Manual switch: `/usr/libexec/lox/lox-mouse ctl raw|windows|status`.
+- Turn it off and go back to KDE's own acceleration: `sudo systemctl disable --now lox-mouse`.
+
 ### Updates and rollback
+
+> **Currently frozen:** both base images are pinned by digest to the Bazzite build of 2026-12-10, so
+> kernel, driver, Mesa and KDE updates are **off** until the pin is removed in `build.yml`.
 
 - `.github/workflows/build.yml` rebuilds both images **daily** from Bazzite `:stable`, so kernel,
   Mesa, KDE, driver and security updates arrive with no commits here.

@@ -4,6 +4,41 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 
 ---
 
+## 2026-12-10 (evening): Exact Windows mouse curve, base image frozen
+
+### Decisions (owner)
+- **Base image frozen**: kernel and "stuff like that" off until the owner says to turn them back on.
+  Implemented as a digest pin of both bases in `build.yml` (+ `image-template.env`, Renovate disabled for them):
+  - bazzite `stable@sha256:c26449834016a830bd5531fdb96b100d709752b180012d941569bf778593a27f`
+  - bazzite-nvidia-open `stable@sha256:42a5f8ab10f43f40998ee7ebaca9dc445e347a59439ec11b5f475bf1eb6e8d07`
+  - **This also freezes security updates** for the kernel, Mesa and KDE. To unfreeze, delete the `@sha256:…` parts.
+    (lox-mouse doesn't need the freeze: it's userspace, with no kernel module.)
+- Mouse must be the **exact** Windows curve now, not after Plasma 6.9 ships its curve editor.
+
+### Done
+- **Measured Windows 11 on the owner's PC** (`tools/winmouse/measure*.py`; raw data in `tools/winmouse/data/`):
+  synthetic `SendInput` reports, which go through Windows' acceleration, with default settings
+  (EPP on, slider 10, stock curves, 2560x1440 at 100%).
+- **Reverse-engineered model** (`tools/winmouse/model.py`), which matches **122/122** recorded runs report for report:
+  speed = max+min/2, curve x = speed/3.5, linear segments of SmoothMouseY over X, output x0.8,
+  remainder carried and truncated toward zero, no time dependence. Speeding up into a higher segment
+  averages the previous and current segment lines: the documented "out of sync" quirk, now pinned down exactly.
+- **`lox-mouse`** (C, `src/lox-mouse/`): evdev grab → model → uinput "Lox Windows Pointer" (1209:0001).
+  The image build compiles it in a Fedora 44 stage and runs `test_ballistics` against 26,400 golden reports from
+  the Python model (0 mismatches locally). KWin gets a flat 1:1 profile for the virtual device via `/etc/xdg/kcminputrc`.
+  Fullscreen windows switch to raw 1:1 (KWin script → systemd user unit → control socket).
+
+### NOT verified yet (needs real hardware; Hyper-V's mouse is an absolute tablet, so lox-mouse ignores it in a VM)
+- [ ] KWin applies the per-device `[Libinput][4617][1][Lox Windows Pointer]` flat profile from `/etc/xdg`.
+- [ ] libinput flat + speed 0 is exactly 1:1 for a uinput device with no MOUSE_DPI (expected: normalized at 1000 dpi = x1).
+- [ ] Display scale: KWin moves in logical px, which should match Windows' DPI behaviour at 125%/150%. This was measured only at 100%.
+- [ ] KWin script API (`workspace.windowActivated`, `fullScreenChanged`, `callDBus` to systemd) and the user unit start/stop.
+- [ ] Mice whose motion node also reports keyboard keys are skipped on purpose (gaming mice with macro keys
+      usually use a separate node). Touchpads aren't touched.
+- [ ] Only the default pointer speed (10/20) is modelled; other slider values have their own multipliers (not measured).
+
+---
+
 ## 2026-12-10 (later): Repo published, first CI build, app-menu entries
 
 ### Done
@@ -118,10 +153,8 @@ Order is a suggestion. Each item should stay a thin layer (config files + small 
    - Drivers: detect the GPU with `lspci`. If NVIDIA is found on the non-nvidia image, offer `bootc switch` to
      `lox-nvidia` (and back). That way "driver management" is just choosing an image, with nothing compiled here.
 4. ~~**Windows-like defaults**~~ and 5. ~~**1440p blurry text**~~: first pass done (see above).
-   Left over: **mouse feel**. KDE's default (libinput "adaptive") is already the counterpart of Windows'
-   "Enhance pointer precision". KWin only stores pointer settings per device, so a global default needs a small
-   login script that writes `kcminputrc` per detected mouse. Best done as a toggle in the future Lox
-   settings/updater app ("Windows-style acceleration / Raw (flat)"), not as a silent default.
+   Mouse feel: done with lox-mouse (exact Windows curve), see the evening entry. Still to do: a toggle in the future
+   Lox settings app, and measuring other pointer-speed slider values.
 6. **Sandboxing (stretch)**: run prefixes under `bwrap` with only the prefix, the app's folder and
    `~/Downloads` visible. Opt-out per app in `app.conf`. Needs care with umu's pressure-vessel (already
    a container; check for nested-namespace issues).

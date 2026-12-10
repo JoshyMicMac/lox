@@ -10,6 +10,10 @@ cp -avf "/ctx/system_files"/. /
 # The repo may be checked out on Windows, where git does not keep the exec bit.
 chmod 0755 /usr/bin/lox-run /usr/libexec/lox/lox-menu-sync
 
+# Windows pointer acceleration service (built in the Containerfile's lox-mouse-build stage)
+install -m 0755 /ctx/bin/lox-mouse /usr/libexec/lox/lox-mouse
+systemctl enable lox-mouse.service
+
 ### Packages
 # - wine:     Fedora's system Wine. Fallback runner + the plain `wine` command.
 #             (The default runner is GE-Proton via umu-launcher, already in Bazzite.)
