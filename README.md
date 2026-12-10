@@ -1,0 +1,191 @@
+# Lox
+
+> Placeholder name. To rename, change `IMAGE_NAME` in `image-template.env`, the matrix in
+> `.github/workflows/build.yml`, and the `lox` strings under `system_files/`.
+
+A KDE Plasma desktop where Windows `.exe` files behave like native programs:
+
+- **Double-click** an `.exe` or `.msi` in Dolphin and it runs.
+- **`./app.exe`** in a terminal runs it (kernel `binfmt_misc`; the file needs `chmod +x` like any program).
+- Each app automatically gets **its own Wine prefix**, with DXVK + VKD3D-Proton, and needed
+  runtimes (Visual C++, d3dx9, PhysX) installed on first launch.
+
+Lox is a **thin layer on top of [Bazzite](https://bazzite.gg)**, which is built on Fedora Atomic KDE (Kinoite) by
+[Universal Blue](https://universal-blue.org). This repo started from
+[`ublue-os/image-template`](https://github.com/ublue-os/image-template).
+
+---
+
+## Architecture
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Lox layer (this repo)                                                │
+│   lox-run wrapper · binfmt rule · MIME defaults · Dolphin menu      │
+│   + Fedora wine, icoutils                                            │
+├──────────────────────────────────────────────────────────────────────┤
+│ Bazzite :stable  (ghcr.io/ublue-os/bazzite / bazzite-nvidia-open)    │
+│   gaming kernel, Mesa, NVIDIA drivers, Steam, gamescope, MangoHud,   │
+│   umu-launcher, winetricks, hybrid-GPU support, Wi-Fi/Bluetooth      │
+├──────────────────────────────────────────────────────────────────────┤
+│ Fedora Atomic KDE (Kinoite) via ublue-os/kinoite-main                │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+**Why Bazzite as the base, and not plain Kinoite?** Most of the "extras" (gaming kernel, drivers,
+NVIDIA and hybrid graphics, Steam/gamescope, controller support, umu-launcher, winetricks) are
+already maintained there. Building on it keeps this repo small, which is the whole point. To use
+plain Kinoite instead, set `base_image` to `ghcr.io/ublue-os/kinoite-main:latest` and install
+`umu-launcher` + `winetricks` in `build_files/build.sh`.
+
+### How an `.exe` gets run
+
+```
+./setup.exe ──(binfmt_misc: MZ header)──┐
+Dolphin double-click ──(MIME default)───┼──► /usr/bin/lox-run ──► umu-run + GE-Proton (default)
+Dolphin right-click → "Windows app" ────┘          │           └─► wine (fallback runner)
+                                                    ├─ picks prefix ~/.local/share/lox/prefixes/<key>
+                                                    ├─ scans imports → winetricks vcrun2022/d3dx9/…
+                                                    └─ logs to ~/.local/share/lox/logs/<key>.log
+```
+
+| Piece | File |
+| --- | --- |
+| Wrapper (prefix picking, dependencies, runners) | `system_files/usr/bin/lox-run` |
+| Shell execution of `.exe` | `system_files/usr/lib/binfmt.d/lox-exe.conf` (Fedora's `wine.conf` is masked in `build.sh`) |
+| Double-click association | `system_files/usr/share/applications/lox-run.desktop` + `/etc/xdg/mimeapps.list` merge in `build.sh` |
+| Right-click menu | `system_files/usr/share/kio/servicemenus/lox-exe.desktop` |
+| Defaults | `system_files/usr/share/lox/lox.conf` |
+| Real `.exe` icons as thumbnails | `icoutils` + KDE's `windowsexethumbnail` plugin |
+
+**Prefix keys.** Installers (`*setup*.exe`, `*install*.exe`, `.msi`) are keyed by product name, so
+`SomeApp-Setup-2.1.exe` and `SomeApp-Setup-2.2.exe` share the prefix `someapp`. Anything run from
+inside a prefix (the installed app) reuses that prefix. Portable apps get `name-<hash of folder>`.
+
+**Runners.** `proton` (default) = latest GE-Proton downloaded and updated by `umu-launcher`; DXVK and
+VKD3D-Proton are included. `wine` = Fedora's system Wine with DXVK/VKD3D-Proton added through
+winetricks. Neither is compiled here.
+
+**Dependencies.** On first launch `lox-run` scans the `.exe` and the DLLs next to it for imports
+(`vcruntime140.dll`, `msvcp140.dll`, `d3dx9_*.dll`, `PhysXLoader.dll`, …) and installs the matching
+winetricks verb once per prefix. You can also add verbs yourself with `LOX_EXTRA_DEPS` in the
+app's settings, or use right-click → *Install Visual C++ runtime* / *Install components*.
+
+### Per-app and global settings
+
+- Right-click an `.exe` → **Windows app (Lox) → App settings…** opens `<prefix>/.lox/app.conf`.
+- User defaults: `~/.config/lox/lox.conf`. Admin defaults: `/etc/lox/lox.conf`.
+- `lox-run --help` lists every option.
+
+### Updates and rollback
+
+- `.github/workflows/build.yml` rebuilds both images **daily** from Bazzite `:stable`, so kernel,
+  Mesa, KDE, driver and security updates arrive with no commits here.
+- Installed systems update atomically (Bazzite's updater / `sudo bootc upgrade`) and can **roll
+  back** with `sudo bootc rollback` or by picking the previous entry in the boot menu.
+- GE-Proton updates itself through umu-launcher, independently of the image.
+
+## Known limits (by design, not bugs)
+
+These don't work under Wine/Proton, and Lox doesn't try to fix them:
+
+- Games with **kernel-level anti-cheat** (Valorant/Vanguard, FACEIT, some EAC/BattlEye titles whose developers did not enable Linux support).
+- **Windows drivers** (printer/scanner/VPN/USB device drivers, kernel modules).
+- Heavy commercial suites such as recent **Adobe Creative Cloud** and **Microsoft Office 365**.
+- Apps needing real **.NET Framework** may need `LOX_DOTNET=1` in their settings (slow first install).
+
+Check [ProtonDB](https://www.protondb.com) and [WineHQ AppDB](https://appdb.winehq.org) for a specific app.
+
+---
+
+## Building
+
+### In GitHub Actions (the normal way)
+
+1. Push this repo to GitHub (default branch `main`). Set `REPO_ORGANIZATION` in `image-template.env` to your username.
+2. *Build container image* runs on every push and daily, and pushes
+   `ghcr.io/<you>/lox:latest` and `ghcr.io/<you>/lox-nvidia:latest`.
+3. On GitHub, open **Packages → lox → Package settings** and set the visibility to **Public**. Otherwise the ISO
+   build and `bootc switch` can't pull it.
+4. Run *Build disk images* manually (Actions tab → *Run workflow*, pick the variant). It produces a
+   `qcow2` disk and an installer ISO as job artifacts (kept 7 days).
+
+#### Image signing (recommended before anyone else uses it)
+
+Signing is skipped until a `SIGNING_SECRET` secret exists. To turn it on, follow the
+[template's signing steps](https://github.com/ublue-os/image-template#container-signing):
+`cosign generate-key-pair`, add `cosign.key` as the repo secret `SIGNING_SECRET`, and commit
+`cosign.pub`. **Never commit `cosign.key`** (it is in `.gitignore`).
+
+### Locally (Linux machine or VM with podman + just)
+
+```bash
+just build                 # container image -> localhost/lox:latest
+just build-qcow2           # bootable qcow2 in ./output
+just build-iso             # installer ISO in ./output
+```
+
+## Testing in a VM from Windows 11
+
+A VM tests **integration**: double-click, binfmt, prefixes, dependency installs. It does **not**
+test gaming performance: Hyper-V and VirtualBox have no real Vulkan GPU, so DXVK titles will be
+slow or fail. Test those on real hardware (see *Test on real hardware* below).
+
+Get the ISO from the *Build disk images* run (artifact `anaconda-iso`), unzip it, then:
+
+### Hyper-V
+1. Enable Hyper-V (`optionalfeatures` → Hyper-V) and reboot.
+2. Hyper-V Manager → New VM → **Generation 2**, 8 GB RAM (no dynamic memory), 64 GB disk, Default Switch.
+3. VM Settings → Security → **turn off Secure Boot** (or choose the *Microsoft UEFI Certificate Authority* template).
+4. Give it 4 virtual CPUs, attach the ISO as DVD, boot, install.
+5. Hyper-V's default console is small and laggy. Install, then use *Enhanced session* or connect via RDP/SSH.
+
+### VirtualBox
+1. New VM, type *Linux / Fedora (64-bit)*, 8 GB RAM, 4 CPUs, 64 GB disk.
+2. System → **Enable EFI**. Display → VMSVGA, 128 MB video memory (3D acceleration off for now).
+3. Attach the ISO, boot, install.
+
+### Using the qcow2 instead of installing
+Convert it with QEMU's `qemu-img` (installable on Windows):
+
+```powershell
+qemu-img convert -O vhdx disk.qcow2 lox.vhdx   # Hyper-V Gen 2 (Secure Boot off)
+qemu-img convert -O vdi  disk.qcow2 lox.vdi    # VirtualBox (Enable EFI)
+```
+
+### Test checklist (in the VM)
+
+```bash
+cat /proc/sys/fs/binfmt_misc/lox-exe        # "enabled" + interpreter /usr/bin/lox-run
+xdg-mime query default application/x-msdownload   # lox-run.desktop
+```
+
+1. Download a small installer (e.g. 7-Zip or Notepad++) and double-click it in Dolphin. It should install.
+2. Find the installed app with right-click → *Windows app (Lox) → Open prefix folder*, and double-click its `.exe`.
+3. In a terminal: `chmod +x app.exe && ./app.exe`.
+4. Try an app that needs the VC++ runtime (e.g. the Dolphin emulator's Windows build). The first launch should
+   show "Installing vcrun2022", and `~/.local/share/lox/logs/<app>.log` should show it.
+5. Dolphin should show the program's own icon as the thumbnail.
+
+The first Proton launch downloads the Steam Runtime and GE-Proton (about 1 GB), so the VM needs internet
+and the first start is slow.
+
+### Test on real hardware without reinstalling
+On any existing Bazzite/Bluefin/Aurora install you can switch to Lox, and back, atomically:
+
+```bash
+sudo bootc switch ghcr.io/<you>/lox:latest          # or lox-nvidia
+sudo bootc switch ghcr.io/ublue-os/bazzite:stable   # go back
+```
+
+## Repo layout
+
+```
+Containerfile               base image + runs build.sh
+build_files/build.sh        packages, binfmt mask, MIME merge
+system_files/               copied 1:1 into / of the image
+disk_config/                bootc-image-builder configs (qcow2, ISO)
+.github/workflows/          image build (daily) + disk/ISO build (manual)
+Justfile                    local build helpers (from the ublue template)
+PROJECT_LOG.md              progress, decisions, open problems
+```

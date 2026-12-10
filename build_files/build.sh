@@ -1,0 +1,47 @@
+#!/bin/bash
+# Lox build script. Runs once inside the image build (see Containerfile).
+# Keep this small: everything that is "just a file" belongs in system_files/.
+
+set -ouex pipefail
+
+# Copy the contents of system_files/ of the git repo to /
+cp -avf "/ctx/system_files"/. /
+
+# The repo may be checked out on Windows, where git does not keep the exec bit.
+chmod 0755 /usr/bin/lox-run
+
+### Packages
+# - wine:     Fedora's system Wine. Fallback runner + the plain `wine` command.
+#             (The default runner is GE-Proton via umu-launcher, already in Bazzite.)
+# - icoutils: lets Dolphin's windowsexethumbnail plugin show real .exe icons.
+dnf5 install -y \
+    wine \
+    icoutils
+
+### binfmt_misc
+# Fedora's wine-systemd subpackage registers MZ files to /usr/bin/wine.
+# Mask it so our rule (/usr/lib/binfmt.d/lox-exe.conf -> lox-run) is the only one.
+mkdir -p /etc/binfmt.d
+ln -sf /dev/null /etc/binfmt.d/wine.conf
+
+### File associations: Windows programs open with lox-run.desktop
+# Bazzite already ships /etc/xdg/mimeapps.list, so merge into it instead of replacing it.
+MIMEAPPS=/etc/xdg/mimeapps.list
+LOX_MIME_TYPES=(
+    application/x-ms-dos-executable
+    application/x-msdownload
+    application/vnd.microsoft.portable-executable
+    application/x-msi
+    application/x-ms-shortcut
+)
+touch "${MIMEAPPS}"
+grep -q '^\[Default Applications\]' "${MIMEAPPS}" || printf '[Default Applications]\n' >>"${MIMEAPPS}"
+for mime in "${LOX_MIME_TYPES[@]}"; do
+    sed -i "\|^${mime}=|d" "${MIMEAPPS}"
+    sed -i "/^\[Default Applications\]/a ${mime}=lox-run.desktop" "${MIMEAPPS}"
+done
+cat "${MIMEAPPS}"
+
+if command -v update-desktop-database >/dev/null; then
+    update-desktop-database /usr/share/applications
+fi
