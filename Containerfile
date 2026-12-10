@@ -9,8 +9,8 @@
 ARG BASE_IMAGE="ghcr.io/ublue-os/bazzite:stable"
 
 # lox-mouse (Windows pointer acceleration): compiled and tested here, only the
-# binary goes into the image. Fedora 44 matches the Bazzite base's glibc.
-FROM quay.io/fedora/fedora:44 AS lox-mouse-build
+# binary goes into the image. Built in a copy of the base image so glibc always matches.
+FROM ${BASE_IMAGE} AS lox-mouse-build
 COPY src/lox-mouse /src
 RUN dnf5 install -y gcc glibc-devel kernel-headers && \
     cd /src && \

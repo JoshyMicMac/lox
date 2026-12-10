@@ -7,6 +7,9 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 ## 2026-12-10 (night): Taskbar menu built, Apps page, sandbox
 
 ### Done
+- **Correction:** the pinned Bazzite `stable` is **Fedora 45** (CI installs `*.fc45` packages), not 44 as I assumed
+  from the dated `stable-44.*` tags. lox-mouse is now compiled in a copy of the base image (was `fedora:44`),
+  like the Plasma plugin, so both always match the image.
 - **Taskbar right-click "Task Manager" plugin compiled in CI** against the base image's Plasma 6.8.4, and the
   shell defaults now point panels at `org.kde.lox.taskbarmenu` (build `ce1535e`, both images green).
 - **Apps page** in Lox Updater (see the Lox Updater entry), plus `lox-run --prefix KEY --cmd -- PROGRAM`.
