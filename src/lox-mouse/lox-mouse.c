@@ -47,7 +47,7 @@ static bool has_bit(const unsigned long *bits, int bit)
 
 struct source {
     int fd;
-    char path[64];
+    char path[300];
     int dx, dy;     /* motion collected in the current frame */
     bool pending;   /* other events written to the virtual device this frame */
 };
@@ -163,7 +163,7 @@ static void scan_inputs(void)
     while ((de = readdir(d))) {
         if (strncmp(de->d_name, "event", 5) != 0)
             continue;
-        char path[64];
+        char path[300];
         snprintf(path, sizeof path, "/dev/input/%s", de->d_name);
         add_source(path);
     }

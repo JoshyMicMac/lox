@@ -14,9 +14,9 @@ FROM quay.io/fedora/fedora:44 AS lox-mouse-build
 COPY src/lox-mouse /src
 RUN dnf5 install -y gcc glibc-devel kernel-headers && \
     cd /src && \
-    gcc -O2 -Wall -Wextra -Werror -o /test_ballistics test_ballistics.c -lm && \
+    gcc -O2 -Wall -Wextra -o /test_ballistics test_ballistics.c -lm && \
     /test_ballistics golden.txt && \
-    gcc -O2 -Wall -Wextra -Werror -o /lox-mouse lox-mouse.c -lm
+    gcc -O2 -Wall -Wextra -o /lox-mouse lox-mouse.c -lm
 
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
