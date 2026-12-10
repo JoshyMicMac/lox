@@ -27,6 +27,8 @@ Options:
   --runner proton|wine   runner for this launch (default: \$LOX_RUNNER = ${LOX_RUNNER:-proton})
   --proton VERSION       Proton for this launch: GE-Proton (latest), UMU-Proton, or a path
   --dgpu                 run on the dedicated GPU (hybrid-graphics laptops)
+  --sandbox, --no-sandbox
+                         hide the rest of your home folder from the program (bubblewrap), or don't
   --prefix KEY           use the prefix named KEY instead of the automatic one
   --print-prefix         print the prefix path for FILE and exit
   --open-prefix          open the prefix's C: drive in the file manager
@@ -263,8 +265,6 @@ sync_menu() {
     return 0
 }
 
-# Run the program and wait for it, then pick up any shortcuts it created
-# (an installer finishing, or an app adding entries on first run).
 # Hybrid graphics (laptops): render on the dedicated GPU instead of the integrated one.
 use_dgpu() {
     [[ ${LOX_DGPU:-0} == 1 ]] || return 0
@@ -275,11 +275,76 @@ use_dgpu() {
     log "using the dedicated GPU"
 }
 
+# Sandbox (LOX_SANDBOX=1): run the program in bubblewrap so it can't read the rest of
+# the home folder (SSH keys, browser profiles, other apps). Visible inside: the app's
+# own prefix and folder, the normal user folders (Documents, Downloads, ...), Proton,
+# fonts, and the display/sound sockets. The session D-Bus is hidden on purpose: with
+# it, a program could ask systemd to run commands outside the sandbox.
+# Limits: X11 apps can still see other X11 (XWayland) windows; network stays on.
+sandbox_cmd() {
+    local file=$1 d f
+    SANDBOX=()
+    [[ ${LOX_SANDBOX:-0} == 1 ]] || return 0
+    if ! command -v bwrap >/dev/null 2>&1 || ! bwrap --ro-bind / / --dev /dev true 2>/dev/null; then
+        log "warning: bubblewrap is not usable here; running WITHOUT the sandbox"
+        notify "Running without sandbox" "bubblewrap is not available"
+        return 0
+    fi
+    local home rt data cache config
+    home=$(realpath -m -- "$HOME")
+    rt=$(realpath -m -- "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}")
+    data=${XDG_DATA_HOME:-$HOME/.local/share}
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}
+    config=${XDG_CONFIG_HOME:-$HOME/.config}
+
+    local -a rw=("$PREFIX" "$data/umu" "$cache/umu")
+    local -a ro=("$data/Steam/compatibilitytools.d" "$data/fonts" "$HOME/.fonts" "$config/fontconfig"
+        "$HOME/.Xauthority")
+    # The program's own folder (portable apps write next to themselves) - never the whole home.
+    if [[ $file == /* ]]; then
+        d=$(realpath -m -- "$(dirname -- "$file")")
+        # Not the home folder itself, the root, or anything above home.
+        if [[ $d != / && $d != "$home" && $home != "$d"/* ]]; then
+            rw+=("$d")
+        else
+            ro+=("$file") # only the program itself, read-only
+        fi
+    fi
+    if command -v xdg-user-dir >/dev/null 2>&1; then
+        for f in DESKTOP DOCUMENTS DOWNLOAD MUSIC PICTURES VIDEOS; do
+            d=$(xdg-user-dir "$f" 2>/dev/null) || continue
+            [[ -n $d && $(realpath -m -- "$d") != "$home" ]] && rw+=("$d")
+        done
+    fi
+    # Extra folders for this app (colon-separated), e.g. LOX_SANDBOX_ALLOW="$HOME/Games:/mnt/data"
+    if [[ -n ${LOX_SANDBOX_ALLOW:-} ]]; then
+        IFS=: read -ra f <<<"$LOX_SANDBOX_ALLOW"
+        rw+=("${f[@]}")
+    fi
+
+    SANDBOX=(bwrap --dev-bind / / --tmpfs "$home" --tmpfs "$rt")
+    for d in "${rw[@]}"; do
+        [[ -n $d ]] && SANDBOX+=(--bind-try "$(realpath -m -- "$d")" "$(realpath -m -- "$d")")
+    done
+    for d in "${ro[@]}"; do
+        [[ -n $d ]] && SANDBOX+=(--ro-bind-try "$(realpath -m -- "$d")" "$(realpath -m -- "$d")")
+    done
+    # Display and sound only (Wayland, PipeWire/PulseAudio, XWayland auth); no D-Bus, no systemd.
+    for f in "$rt"/wayland-* "$rt"/pipewire-0 "$rt"/pulse "$rt"/xauth_*; do
+        [[ -e $f && $f != *.lock ]] && SANDBOX+=(--bind "$f" "$f")
+    done
+    SANDBOX+=(--setenv LOX_SANDBOXED 1 --die-with-parent --)
+    log "sandboxed: only the prefix, the program's folder and your user folders are visible"
+}
+
+# Run the program and wait for it, then pick up any shortcuts it created
+# (an installer finishing, or an app adding entries on first run).
 launch() {
     local file=$1 rc=0
     shift
     build_cmd "$file"
     use_dgpu
+    sandbox_cmd "$file"
     case $RUNNER in
         proton)
             command -v umu-run >/dev/null || die "umu-run not found; try --runner wine"
@@ -287,12 +352,12 @@ launch() {
             export GAMEID="${GAMEID:-umu-default}"
             export STORE="${STORE:-none}"
             log "running with ${PROTONPATH} (umu) in ${PREFIX}"
-            umu-run "${CMD[@]}" "$@" || rc=$?
+            "${SANDBOX[@]}" umu-run "${CMD[@]}" "$@" || rc=$?
             ;;
         wine)
             command -v wine >/dev/null || die "wine not found; try --runner proton"
             log "running with $(wine --version 2>/dev/null || echo wine) in ${PREFIX}"
-            wine "${CMD[@]}" "$@" || rc=$?
+            "${SANDBOX[@]}" wine "${CMD[@]}" "$@" || rc=$?
             # wine returns when the first process exits; installers often spawn more.
             wineserver --wait 2>/dev/null || true
             ;;
@@ -337,6 +402,12 @@ write_app_conf_template() {
 # Hybrid-graphics laptops: 1 = always run this app on the dedicated GPU
 #LOX_DGPU=0
 
+# Sandbox: 1 = the app only sees its own folder, its prefix and your user folders
+# (Documents, Downloads, ...), not the rest of your home folder (keys, browser profiles).
+#LOX_SANDBOX=0
+# Extra folders the sandboxed app may use (colon-separated):
+#LOX_SANDBOX_ALLOW="$HOME/Games:/mnt/data"
+
 # Always make sure these winetricks verbs are installed (space separated), e.g.
 #LOX_EXTRA_DEPS="vcrun2022 d3dx9 xact"
 
@@ -353,12 +424,14 @@ EOF
 main() {
     load_config
 
-    local runner_override="" proton_override="" prefix_override="" dgpu_override="" action=run
+    local runner_override="" proton_override="" prefix_override="" dgpu_override="" sandbox_override="" action=run
     while (($#)); do
         case $1 in
             --runner) runner_override=${2:?--runner needs a value}; shift 2 ;;
             --proton) proton_override=${2:?--proton needs a value}; shift 2 ;;
             --dgpu) dgpu_override=1; shift ;;
+            --sandbox) sandbox_override=1; shift ;;
+            --no-sandbox) sandbox_override=0; shift ;;
             --prefix) prefix_override=${2:?--prefix needs a value}; shift 2 ;;
             --print-prefix) action=print; shift ;;
             --open-prefix) action=open; shift ;;
@@ -399,6 +472,7 @@ main() {
     RUNNER=${runner_override:-$LOX_RUNNER}
     [[ -n $proton_override ]] && LOX_PROTON=$proton_override
     [[ -n $dgpu_override ]] && LOX_DGPU=1
+    [[ -n $sandbox_override ]] && LOX_SANDBOX=$sandbox_override
     export WINEPREFIX="$PREFIX"
     # Lox makes menu entries itself (sync_menu); Wine's winemenubuilder would add
     # duplicates and register Windows apps as handlers for Linux file types.

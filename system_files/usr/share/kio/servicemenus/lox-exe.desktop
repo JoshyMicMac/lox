@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Service
 MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-shortcut;
-Actions=runProton;runUmuProton;runWine;runDgpu;_SEPARATOR_;openPrefix;syncMenu;appSettings;winecfg;installVcRedist;winetricks;
+Actions=runProton;runUmuProton;runWine;runDgpu;runSandbox;_SEPARATOR_;openPrefix;syncMenu;appSettings;winecfg;installVcRedist;winetricks;
 X-KDE-Submenu=Windows app (Lox)
 Icon=application-x-ms-dos-executable
 
@@ -24,6 +24,11 @@ Exec=lox-run --runner wine -- %f
 Name=Run on dedicated GPU
 Icon=video-display
 Exec=lox-run --dgpu -- %f
+
+[Desktop Action runSandbox]
+Name=Run in sandbox (hide my other files)
+Icon=security-high
+Exec=lox-run --sandbox -- %f
 
 [Desktop Action openPrefix]
 Name=Open prefix folder (C: drive)

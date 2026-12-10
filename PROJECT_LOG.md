@@ -4,6 +4,32 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 
 ---
 
+## 2026-12-10 (night): Taskbar menu built, Apps page, sandbox
+
+### Done
+- **Taskbar right-click "Task Manager" plugin compiled in CI** against the base image's Plasma 6.8.4, and the
+  shell defaults now point panels at `org.kde.lox.taskbarmenu` (build `ce1535e`, both images green).
+- **Apps page** in Lox Updater (see the Lox Updater entry), plus `lox-run --prefix KEY --cmd -- PROGRAM`.
+- **Sandbox (stretch goal)**: `LOX_SANDBOX=1` / `--sandbox` / Dolphin "Run in sandbox". bubblewrap with
+  `--dev-bind / /`, then the home folder and `$XDG_RUNTIME_DIR` are replaced by tmpfs and only these are bound back:
+  - rw: the prefix, the program's folder (never the home folder itself or anything above it; in that case only
+    the .exe, read-only), XDG user dirs (not when they resolve to $HOME), umu runtime and cache, `LOX_SANDBOX_ALLOW`
+  - ro: Proton builds, fonts, fontconfig, .Xauthority
+  - runtime: `wayland-*` (not .lock), `pipewire-0`, `pulse/`, `xauth_*`. **No `bus`, no `systemd/`**: session
+    D-Bus would let a program run commands outside via systemd/portals.
+  - Stub-tested: the exact bwrap command line for an app in ~/Downloads/x/ and for an .exe in ~ itself,
+    sandbox off, and the `--sandbox` override.
+  - **Default OFF (my call):** umu/pressure-vessel nested inside bwrap has never run on real Linux. If it's
+    broken, every app would fail on the first VM test. Turn it on by default (`/usr/share/lox/lox.conf`) once
+    the checks below pass.
+
+### NOT verified yet
+- [ ] Sandbox on Linux: pressure-vessel (bwrap inside bwrap, user namespaces) starts, Wayland/XWayland and
+      sound work, and `cat ~/.ssh/*` from a Wine cmd.exe inside fails while ~/Documents works.
+- [ ] Sandbox + system Wine runner: `wineserver --wait` outside still sees the sandboxed wineserver (shared /tmp).
+
+---
+
 ## 2026-12-10 (evening): Exact Windows mouse curve, base image frozen
 
 ### Decisions (owner)
@@ -191,9 +217,7 @@ Order is a suggestion. Each item should stay a thin layer (config files + small 
 4. ~~**Windows-like defaults**~~ and 5. ~~**1440p blurry text**~~: first pass done (see above).
    Mouse feel: done with lox-mouse (exact Windows curve), see the evening entry. Still to do: a toggle in the future
    Lox settings app, and measuring other pointer-speed slider values.
-6. **Sandboxing (stretch)**: run prefixes under `bwrap` with only the prefix, the app's folder and
-   `~/Downloads` visible. Opt-out per app in `app.conf`. Needs care with umu's pressure-vessel (already
-   a container; check for nested-namespace issues).
+6. ~~**Sandboxing (stretch)**~~: implemented as opt-in (see the "night" entry). Still to do: test it, then make it the default.
 7. **Customization**: Lox wallpaper/theme/Kickoff icon. Keep Plasma's own settings as the
    customization story instead of building our own.
 8. **Hybrid graphics**: Bazzite already provides switcheroo/PRIME support. Add a "Run on dedicated GPU" Dolphin
