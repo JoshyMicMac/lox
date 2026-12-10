@@ -1,0 +1,347 @@
+#!/usr/bin/bash
+# lox-run: run a Windows program as if it were native.
+#
+# Called by:
+#   - the kernel (binfmt_misc, /usr/lib/binfmt.d/lox-exe.conf):  ./app.exe args...
+#   - Dolphin double-click (lox-run.desktop):                     lox-run -- /path/app.exe
+#   - Dolphin context menu (kio/servicemenus/lox-exe.desktop):    lox-run --open-prefix -- /path/app.exe
+#
+# Every app gets its own Wine prefix under ~/.local/share/lox/prefixes/<key>.
+# Default runner: latest GE-Proton through umu-launcher (DXVK + VKD3D-Proton built in).
+# Fallback runner: Fedora's system Wine (+ DXVK/VKD3D-Proton installed by winetricks).
+
+set -euo pipefail
+
+readonly LOX_VERSION="0.1.0"
+readonly PROG="lox-run"
+
+usage() {
+    cat <<EOF
+${PROG} ${LOX_VERSION}: run Windows programs with an automatic per-app Wine prefix.
+
+Usage:
+  ${PROG} [options] [--] FILE [ARGS...]     run FILE (.exe .msi .bat .cmd .lnk)
+  ./FILE.exe [ARGS...]                       same, via binfmt_misc (needs chmod +x)
+
+Options:
+  --runner proton|wine   runner for this launch (default: \$LOX_RUNNER = ${LOX_RUNNER:-proton})
+  --proton VERSION       Proton for this launch: GE-Proton (latest), UMU-Proton, or a path
+  --prefix KEY           use the prefix named KEY instead of the automatic one
+  --print-prefix         print the prefix path for FILE and exit
+  --open-prefix          open the prefix's C: drive in the file manager
+  --settings             open the per-app settings file in a text editor
+  --winecfg              run winecfg inside the app's prefix
+  --winetricks [VERBS]   run winetricks inside the app's prefix
+  --list                 list all prefixes
+  -h, --help             show this help
+
+Config (later files override earlier ones):
+  /usr/share/lox/lox.conf  /etc/lox/lox.conf  ~/.config/lox/lox.conf
+  <prefix>/.lox/app.conf   (per app; created by --settings)
+EOF
+}
+
+# ---------------------------------------------------------------- config ----
+
+load_config() {
+    local f
+    for f in /usr/share/lox/lox.conf /etc/lox/lox.conf "${XDG_CONFIG_HOME:-$HOME/.config}/lox/lox.conf"; do
+        # shellcheck source=/dev/null
+        [[ -r $f ]] && . "$f"
+    done
+    LOX_RUNNER="${LOX_RUNNER:-proton}"
+    LOX_PROTON="${LOX_PROTON:-GE-Proton}"
+    LOX_AUTO_DEPS="${LOX_AUTO_DEPS:-1}"
+    LOX_DOTNET="${LOX_DOTNET:-0}"
+    LOX_WINE_DXVK="${LOX_WINE_DXVK:-1}"
+    LOX_HOME="${LOX_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/lox}"
+    LOX_PREFIXES="${LOX_PREFIXES:-$LOX_HOME/prefixes}"
+}
+
+# ------------------------------------------------------------- utilities ----
+
+log() { printf '%s: %s\n' "$PROG" "$*" >&2; }
+die() { log "error: $*"; notify "Lox could not start the program" "$*"; exit 1; }
+
+notify() {
+    # Only matters when there is no terminal (double-click from Dolphin).
+    [[ -t 2 ]] && return 0
+    command -v notify-send >/dev/null 2>&1 || return 0
+    notify-send --app-name=Lox --icon=application-x-ms-dos-executable "$1" "${2:-}" >/dev/null 2>&1 || true
+}
+
+# "Some_App-Setup-v2.1.0 (x64)" -> "some-app"
+slugify() {
+    local s tok r
+    local -a toks=() out=()
+    s=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9.]+/-/g')
+    IFS=- read -ra toks <<<"$s"
+    for tok in "${toks[@]}"; do
+        [[ -z $tok ]] && continue
+        [[ $tok =~ ^(setup|installer|install|x64|x86|win64|win32|amd64|64bit|32bit|portable|full|final|release)$ ]] && continue
+        [[ $tok =~ ^v?[0-9][0-9.]*[a-z]?$ ]] && continue
+        tok="${tok//./}"
+        [[ -n $tok ]] && out+=("$tok")
+    done
+    r=$(IFS=-; printf '%s' "${out[*]}")
+    [[ -z $r ]] && r="app"
+    printf '%s' "${r:0:48}"
+}
+
+short_hash() { printf '%s' "$1" | sha256sum | cut -c1-8; }
+
+is_installer() {
+    local base
+    base=$(basename -- "$1" | tr '[:upper:]' '[:lower:]')
+    [[ $base == *.msi ]] && return 0
+    [[ $base =~ (setup|install|installer|redist|_inst)[^/]*\.exe$ ]]
+}
+
+# Decide which prefix a file belongs to.
+#  1. File already lives inside a Lox prefix (an installed app) -> that prefix.
+#  2. Installer -> keyed by product name only, so v1 and v2 installers share a prefix.
+#  3. Anything else (portable app) -> product name + hash of its folder.
+prefix_key_for() {
+    local abs=$1 rel stem
+    if [[ $abs == "$LOX_PREFIXES"/*/* ]]; then
+        rel="${abs#"$LOX_PREFIXES"/}"
+        printf '%s' "${rel%%/*}"
+        return
+    fi
+    stem=$(basename -- "$abs")
+    stem="${stem%.*}"
+    if is_installer "$abs"; then
+        printf '%s' "$(slugify "$stem")"
+    else
+        printf '%s-%s' "$(slugify "$stem")" "$(short_hash "$(dirname -- "$abs")")"
+    fi
+}
+
+load_app_config() {
+    # shellcheck source=/dev/null
+    [[ -r "$PREFIX/.lox/app.conf" ]] && . "$PREFIX/.lox/app.conf"
+    return 0
+}
+
+# ----------------------------------------------------------- dependencies ----
+
+# Look at the DLLs a program imports and map them to winetricks verbs.
+# Cheap heuristic: import names are plain ASCII near the start of the PE file.
+# The .exe AND the DLLs next to it are scanned, because apps often pull in the
+# VC++ runtime indirectly (e.g. Dolphin.exe -> Qt6Core.dll -> msvcp140.dll).
+detect_deps() {
+    local exe=$1 dll f
+    local -a files=("$exe")
+    while IFS= read -r -d '' f; do files+=("$f"); done < <(
+        find "$(dirname -- "$exe")" -maxdepth 1 -type f -iname '*.dll' -size -64M -print0 2>/dev/null | head -z -n 200
+    )
+    for f in "${files[@]}"; do head -c 67108864 -- "$f" 2>/dev/null; done |
+        LC_ALL=C grep -aoiE '(vcruntime140(_1)?|msvcp140|msvc[pr]1[0-2]0|d3dx9_[0-9]+|d3dcompiler_43|physxloader|mscoree)\.dll' |
+        tr '[:upper:]' '[:lower:]' | sort -u |
+        while read -r dll; do
+            case $dll in
+                vcruntime140*.dll | msvcp140.dll) echo vcrun2022 ;;
+                msvc?120.dll) echo vcrun2013 ;;
+                msvc?110.dll) echo vcrun2012 ;;
+                msvc?100.dll) echo vcrun2010 ;;
+                d3dx9_*.dll) echo d3dx9 ;;
+                d3dcompiler_43.dll) echo d3dcompiler_43 ;;
+                physxloader.dll) echo physx ;;
+                mscoree.dll) [[ $LOX_DOTNET == 1 ]] && echo dotnet48 ;;
+            esac
+        done | sort -u
+}
+
+run_winetricks() {
+    if [[ $RUNNER == proton ]]; then
+        PROTONPATH="$LOX_PROTON" GAMEID="${GAMEID:-umu-default}" umu-run winetricks "$@"
+    else
+        winetricks "$@"
+    fi
+}
+
+ensure_deps() {
+    local exe=$1 verb done_file="$PREFIX/.lox/deps.done"
+    local -a missing=()
+    [[ $LOX_AUTO_DEPS == 1 ]] || return 0
+    is_installer "$exe" && return 0 # installers ship their own redistributables
+    touch "$done_file"
+    while read -r verb; do
+        [[ -z $verb ]] && continue
+        grep -qx "$verb" "$done_file" || missing+=("$verb")
+    done < <(
+        detect_deps "$exe"
+        # Verbs the user asked for in app.conf / lox.conf, e.g. LOX_EXTRA_DEPS="vcrun2022 xact"
+        # shellcheck disable=SC2086 # word splitting is intended
+        [[ -n ${LOX_EXTRA_DEPS:-} ]] && printf '%s\n' ${LOX_EXTRA_DEPS}
+    )
+    ((${#missing[@]})) || return 0
+    log "installing dependencies into ${PREFIX}: ${missing[*]}"
+    notify "Preparing $(basename -- "$exe")" "Installing ${missing[*]} (first launch only)"
+    if run_winetricks -q "${missing[@]}"; then
+        printf '%s\n' "${missing[@]}" >>"$done_file"
+    else
+        log "warning: winetricks failed for: ${missing[*]} (continuing anyway)"
+    fi
+}
+
+# ---------------------------------------------------------------- runners ----
+
+prepare_wine_prefix() {
+    [[ -f "$PREFIX/system.reg" ]] && return 0
+    log "creating Wine prefix ${PREFIX}"
+    wineboot --init
+    if [[ $LOX_WINE_DXVK == 1 ]]; then
+        winetricks -q dxvk vkd3d || log "warning: could not install DXVK/VKD3D-Proton"
+    fi
+}
+
+# Build the command that starts FILE inside the prefix.
+build_cmd() {
+    local file=$1 lower
+    lower=$(printf '%s' "$file" | tr '[:upper:]' '[:lower:]')
+    case $lower in
+        *.msi) CMD=(msiexec /i "$file") ;;
+        *.bat | *.cmd) CMD=(cmd /c "$file") ;;
+        *.lnk) CMD=(start /wait /unix "$file") ;;
+        *) CMD=("$file") ;;
+    esac
+}
+
+launch() {
+    local file=$1
+    shift
+    build_cmd "$file"
+    case $RUNNER in
+        proton)
+            command -v umu-run >/dev/null || die "umu-run not found; try --runner wine"
+            export PROTONPATH="$LOX_PROTON"
+            export GAMEID="${GAMEID:-umu-default}"
+            export STORE="${STORE:-none}"
+            log "running with ${PROTONPATH} (umu) in ${PREFIX}"
+            exec umu-run "${CMD[@]}" "$@"
+            ;;
+        wine)
+            command -v wine >/dev/null || die "wine not found; try --runner proton"
+            log "running with $(wine --version 2>/dev/null || echo wine) in ${PREFIX}"
+            exec wine "${CMD[@]}" "$@"
+            ;;
+        *) die "unknown runner '${RUNNER}' (use proton or wine)" ;;
+    esac
+}
+
+# ------------------------------------------------------------------- main ----
+
+open_path() { xdg-open "$1" >/dev/null 2>&1 & }
+
+list_prefixes() {
+    local d
+    [[ -d $LOX_PREFIXES ]] || return 0
+    for d in "$LOX_PREFIXES"/*/; do
+        [[ -d $d ]] && printf '%s\t%s\n' "$(basename "$d")" "$(du -sh "$d" 2>/dev/null | cut -f1)"
+    done
+}
+
+write_app_conf_template() {
+    cat >"$PREFIX/.lox/app.conf" <<EOF
+# Lox settings for this app (prefix: ${KEY}). Shell syntax, applied on every launch.
+# Remove the leading '#' to change a setting.
+
+# Runner: proton (GE-Proton via umu) or wine (Fedora system Wine)
+#LOX_RUNNER=proton
+
+# Proton version: GE-Proton (always latest), UMU-Proton, or a full path to a Proton folder
+#LOX_PROTON=GE-Proton
+
+# Detect and install vcredist / d3dx9 / physx on first launch (1 = on)
+#LOX_AUTO_DEPS=1
+
+# Install real .NET Framework 4.8 when the app needs it (slow; wine-mono is used otherwise)
+#LOX_DOTNET=0
+
+# Always make sure these winetricks verbs are installed (space separated), e.g.
+#LOX_EXTRA_DEPS="vcrun2022 d3dx9 xact"
+
+# umu-database id for game-specific fixes, see https://umu.openwinecomponents.org/
+#GAMEID=umu-default
+
+# Any extra environment, e.g.:
+#export PROTON_ENABLE_WAYLAND=1
+#export MANGOHUD=1
+#export DXVK_HUD=fps
+EOF
+}
+
+main() {
+    load_config
+
+    local runner_override="" proton_override="" prefix_override="" action=run
+    while (($#)); do
+        case $1 in
+            --runner) runner_override=${2:?--runner needs a value}; shift 2 ;;
+            --proton) proton_override=${2:?--proton needs a value}; shift 2 ;;
+            --prefix) prefix_override=${2:?--prefix needs a value}; shift 2 ;;
+            --print-prefix) action=print; shift ;;
+            --open-prefix) action=open; shift ;;
+            --settings) action=settings; shift ;;
+            --winecfg) action=winecfg; shift ;;
+            --winetricks) action=winetricks; shift ;;
+            --list) list_prefixes; exit 0 ;;
+            --version) echo "$LOX_VERSION"; exit 0 ;;
+            -h | --help) usage; exit 0 ;;
+            --) shift; break ;;
+            -*) die "unknown option $1 (see --help)" ;;
+            *) break ;;
+        esac
+    done
+
+    (($#)) || { usage >&2; exit 2; }
+    local file=$1
+    shift
+    [[ -e $file ]] || die "no such file: $file"
+    local abs
+    abs=$(realpath -- "$file")
+
+    KEY=${prefix_override:-$(prefix_key_for "$abs")}
+    PREFIX="$LOX_PREFIXES/$KEY"
+    if [[ $action == print ]]; then
+        printf '%s\n' "$PREFIX"
+        exit 0
+    fi
+    mkdir -p "$PREFIX/.lox" "$LOX_HOME/logs"
+    load_app_config
+    RUNNER=${runner_override:-$LOX_RUNNER}
+    [[ -n $proton_override ]] && LOX_PROTON=$proton_override
+    export WINEPREFIX="$PREFIX"
+
+    # When started from the desktop there is no terminal: keep a log per app.
+    if [[ ! -t 2 ]]; then
+        exec >>"$LOX_HOME/logs/$KEY.log" 2>&1
+        printf '\n=== %s %s %s\n' "$(date -Is)" "$RUNNER" "$abs"
+    fi
+
+    case $action in
+        open) mkdir -p "$PREFIX/drive_c"; open_path "$PREFIX/drive_c"; exit 0 ;;
+        settings)
+            [[ -f "$PREFIX/.lox/app.conf" ]] || write_app_conf_template
+            open_path "$PREFIX/.lox/app.conf"
+            exit 0
+            ;;
+    esac
+
+    # Serialize prefix creation and dependency installs for the same app.
+    exec 9>"$PREFIX/.lox/lock"
+    flock 9
+    [[ $RUNNER == wine ]] && prepare_wine_prefix
+    case $action in
+        winecfg) flock -u 9; build_cmd winecfg; launch winecfg ;;
+        winetricks) flock -u 9; run_winetricks "$@"; exit $? ;;
+    esac
+    ensure_deps "$abs"
+    flock -u 9
+    exec 9>&-
+
+    launch "$abs" "$@"
+}
+
+main "$@"

@@ -1,0 +1,46 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-shortcut;
+Actions=runProton;runUmuProton;runWine;_SEPARATOR_;openPrefix;appSettings;winecfg;installVcRedist;winetricks;
+X-KDE-Submenu=Windows app (Lox)
+Icon=application-x-ms-dos-executable
+
+[Desktop Action runProton]
+Name=Run with GE-Proton (latest)
+Icon=media-playback-start
+Exec=lox-run --runner proton --proton GE-Proton -- %f
+
+[Desktop Action runUmuProton]
+Name=Run with Valve Proton (UMU-Proton)
+Icon=media-playback-start
+Exec=lox-run --runner proton --proton UMU-Proton -- %f
+
+[Desktop Action runWine]
+Name=Run with system Wine
+Icon=media-playback-start
+Exec=lox-run --runner wine -- %f
+
+[Desktop Action openPrefix]
+Name=Open prefix folder (C: drive)
+Icon=folder-open
+Exec=lox-run --open-prefix -- %f
+
+[Desktop Action appSettings]
+Name=App settings…
+Icon=configure
+Exec=lox-run --settings -- %f
+
+[Desktop Action winecfg]
+Name=Wine configuration (winecfg)
+Icon=preferences-system
+Exec=lox-run --winecfg -- %f
+
+[Desktop Action installVcRedist]
+Name=Install Visual C++ runtime (2015–2022)
+Icon=run-install
+Exec=lox-run --winetricks -- %f -q vcrun2022
+
+[Desktop Action winetricks]
+Name=Install components (winetricks)…
+Icon=run-install
+Exec=lox-run --winetricks -- %f --gui

@@ -1,0 +1,4 @@
+# Everything in this repo ends up inside a Linux image: force LF line endings.
+* text=auto eol=lf
+*.png binary
+*.svg text eol=lf
