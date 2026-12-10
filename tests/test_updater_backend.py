@@ -150,6 +150,65 @@ st2 = b.parse_rpm_ostree_status({"deployments": [
      "version": "x"}, {"booted": False}]})
 check(st2.image_name == "lox-nvidia" and st2.rollback_available, "rpm-ostree status parsed")
 
+# --- Windows apps ("Apps & features") ------------------------------------------------
+pfx = b.prefixes_dir() / "7zip"
+(pfx / "drive_c/Program Files/7-Zip").mkdir(parents=True)
+(pfx / "drive_c/Program Files/7-Zip/Uninstall.exe").write_bytes(b"MZ")
+(pfx / "system.reg").write_text(r"""WINE REGISTRY Version 2
+;; All keys relative to \\Machine
+
+#arch=win64
+
+[Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\7-Zip] 1702000000
+#time=1da2c3e4f5a6b7c
+"DisplayIcon"="C:\\Program Files\\7-Zip\\7zFM.exe"
+"DisplayName"="7-Zip 23.01 (x64)"
+"DisplayVersion"="23.01"
+"NoModify"=dword:00000001
+"UninstallString"="\"C:\\Program Files\\7-Zip\\Uninstall.exe\" /S"
+
+[Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{0D3E}] 1702000000
+"DisplayName"="Microsoft Visual C++ 2022 X64 Minimum Runtime"
+"UninstallString"="MsiExec.exe /X{0D3E}"
+
+[Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{SYS}] 1702000000
+"DisplayName"="Hidden System Thing"
+"SystemComponent"=dword:00000001
+
+[Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{CAFE}] 1702000000
+"DisplayName"="Caf\xe9 Tool"
+"UninstallString"="MsiExec.exe /I{CAFE}"
+
+[Software\\Microsoft\\Windows\\CurrentVersion\\Run] 1702000000
+"DisplayName"="not an uninstall key"
+""", encoding="utf-8")
+(b.apps_dir()).mkdir(parents=True, exist_ok=True)
+icons = b.data_home() / "lox" / "icons"
+icons.mkdir(parents=True, exist_ok=True)
+(icons / "abc.png").write_bytes(b"png")
+(b.apps_dir() / "lox-7zip-7-zip-file-manager.desktop").write_text(
+    f"[Desktop Entry]\nName=7-Zip File Manager\nIcon={icons / 'abc.png'}\nExec=lox-run\n")
+(b.apps_dir() / "lox-other-thing.desktop").write_text("[Desktop Entry]\nName=Other\n")
+
+apps = {a.key: a for a in b.list_apps()}
+a7 = apps["7zip"]
+names = [p["DisplayName"] for p in a7.programs]
+check(names == ["7-Zip 23.01 (x64)", "Microsoft Visual C++ 2022 X64 Minimum Runtime", "Caf\u00e9 Tool"],
+      f"uninstall entries read, system components skipped, \\x escapes decoded: {names}")
+check(a7.title == "7-Zip 23.01 (x64)", "app title comes from the registry, runtimes hidden")
+check([p["DisplayName"] for p in a7.main_programs] == ["7-Zip 23.01 (x64)", "Caf\u00e9 Tool"],
+      "uninstallable programs exclude VC++ runtimes")
+check([m[0] for m in a7.menu] == ["7-Zip File Manager"], "only this prefix's menu entries are listed")
+cmd = b.uninstall_command(a7, a7.programs[0])
+check(cmd[:5] == ["lox-run", "--prefix", "7zip", "--cmd", "--"] and Path(cmd[5]).parts[-2:] == ("7-Zip", "Uninstall.exe")
+      and cmd[6:] == ["/S"], f"uninstaller path mapped into the prefix: {cmd}")
+check(b.uninstall_command(a7, a7.programs[2])[5:] == ["msiexec", "/I{CAFE}"], "MsiExec uninstall goes to msiexec")
+b.remove_app(a7)
+check(not pfx.exists() and not (icons / "abc.png").exists()
+      and not (b.apps_dir() / "lox-7zip-7-zip-file-manager.desktop").exists()
+      and (b.apps_dir() / "lox-other-thing.desktop").exists(),
+      "remove_app deletes prefix, its menu entries and icons, nothing else")
+
 # --- live GitHub ------------------------------------------------------------------------
 if "--online" in sys.argv:
     latest = b.latest_ge()

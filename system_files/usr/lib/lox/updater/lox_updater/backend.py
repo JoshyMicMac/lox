@@ -498,3 +498,176 @@ def switch_command(status: ImageStatus, target: str) -> list[str]:
 UPDATE_COMMAND = ["pkexec", "bootc", "upgrade"]
 ROLLBACK_COMMAND = ["pkexec", "bootc", "rollback"]
 REBOOT_COMMAND = ["systemctl", "reboot"]
+
+
+# ------------------------------------------------------------ Windows apps ----
+# "Apps & features" for Lox: every prefix is one installed Windows app (or game).
+
+HIDDEN_PROGRAMS = re.compile(r"^(Wine |Microsoft Visual C\+\+|Microsoft \.NET|Microsoft XNA|DirectX|PhysX)", re.I)
+
+
+def _slug(text: str) -> str:
+    """Same slug rule as lox-menu-sync (menu entry file names)."""
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "app"
+
+
+def _reg_unescape(s: str) -> str:
+    def rep(m: re.Match) -> str:
+        t = m.group(1)
+        if t[0] == "x" and len(t) > 1:
+            return chr(int(t[1:], 16))
+        return {"n": "\n", "t": "\t", "0": "\0"}.get(t, t)
+    return re.sub(r"\\(x[0-9a-fA-F]{1,4}|.)", rep, s)
+
+
+def read_uninstall_entries(prefix: Path) -> list[dict]:
+    """Programs registered under ...\\CurrentVersion\\Uninstall in the prefix's registry."""
+    entries: list[dict] = []
+    for reg in ("system.reg", "user.reg"):
+        path = prefix / reg
+        if not path.is_file():
+            continue
+        current: str | None = None
+        vals: dict[str, str] = {}
+
+        def flush() -> None:
+            if current and vals.get("DisplayName") and vals.get("SystemComponent") != "1":
+                entries.append({"id": current.rsplit("\\", 1)[-1], **vals})
+
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("["):
+                flush()
+                m = re.match(r"^\[(.+?)\](?:\s+\d+)?\s*$", line)
+                key = m.group(1).replace("\\\\", "\\") if m else ""
+                current = key if re.search(r"\\currentversion\\uninstall\\[^\\]+$", key, re.I) else None
+                vals = {}
+            elif current and line.startswith('"'):
+                m = re.match(r'^"((?:[^"\\]|\\.)*)"=(?:"((?:[^"\\]|\\.)*)"|dword:([0-9a-fA-F]{8}))\s*$', line)
+                if m:
+                    vals[_reg_unescape(m.group(1))] = (_reg_unescape(m.group(2)) if m.group(2) is not None
+                                                       else str(int(m.group(3), 16)))
+        flush()
+    seen, out = set(), []
+    for e in entries:
+        if e["DisplayName"] not in seen:
+            seen.add(e["DisplayName"])
+            out.append(e)
+    return out
+
+
+def split_win_args(args: str) -> list[str]:
+    out, cur, quoted, have = [], [], False, False
+    for ch in args:
+        if ch == '"':
+            quoted, have = not quoted, True
+        elif ch.isspace() and not quoted:
+            if cur or have:
+                out.append("".join(cur))
+            cur, have = [], False
+        else:
+            cur.append(ch)
+    if cur or have:
+        out.append("".join(cur))
+    return out
+
+
+def _resolve_ci(root: Path, parts: list[str]) -> Path | None:
+    cur = root
+    for part in parts:
+        if not part:
+            continue
+        nxt = cur / part
+        if not nxt.exists():
+            try:
+                nxt = next(c for c in cur.iterdir() if c.name.lower() == part.lower())
+            except (OSError, StopIteration):
+                return None
+        cur = nxt
+    return cur
+
+
+@dataclass
+class WinApp:
+    key: str
+    path: Path
+    programs: list[dict]
+    menu: list[tuple[str, Path, str]]  # (name, .desktop file, icon)
+    last_used: float
+    runner: str
+
+    @property
+    def title(self) -> str:
+        main = [p for p in self.programs if not HIDDEN_PROGRAMS.match(p["DisplayName"])]
+        if main:
+            return main[0]["DisplayName"]
+        if self.menu:
+            return self.menu[0][0]
+        return self.key
+
+    @property
+    def main_programs(self) -> list[dict]:
+        return [p for p in self.programs if not HIDDEN_PROGRAMS.match(p["DisplayName"]) and p.get("UninstallString")]
+
+    @property
+    def icon(self) -> str:
+        return self.menu[0][2] if self.menu else "application-x-ms-dos-executable"
+
+
+def apps_dir() -> Path:
+    return data_home() / "applications"
+
+
+def _menu_entries(key: str) -> list[tuple[str, Path, str]]:
+    out = []
+    for f in sorted(apps_dir().glob(f"lox-{_slug(key)}-*.desktop")):
+        vals = {}
+        for line in f.read_text(errors="replace").splitlines():
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                vals.setdefault(k.strip(), v.strip())
+        out.append((vals.get("Name", f.stem), f, vals.get("Icon", "")))
+    return out
+
+
+def list_apps() -> list[WinApp]:
+    apps = []
+    if not prefixes_dir().is_dir():
+        return apps
+    default_runner = effective_config().get("LOX_RUNNER", "proton")
+    logs = data_home() / "lox" / "logs"
+    for p in prefixes_dir().iterdir():
+        if not p.is_dir():
+            continue
+        log = logs / f"{p.name}.log"
+        last = max((x.stat().st_mtime for x in (log, p) if x.exists()), default=0.0)
+        runner = _read_conf(p / ".lox" / "app.conf").get("LOX_RUNNER", default_runner)
+        apps.append(WinApp(p.name, p, read_uninstall_entries(p), _menu_entries(p.name), last, runner))
+    apps.sort(key=lambda a: a.title.lower())
+    return apps
+
+
+def uninstall_command(app: WinApp, program: dict) -> list[str]:
+    """lox-run command that runs a program's own uninstaller inside its prefix."""
+    args = split_win_args(program.get("UninstallString", ""))
+    if not args:
+        raise RuntimeError(f"{program.get('DisplayName')} has no uninstaller")
+    exe, rest = args[0], args[1:]
+    if Path(exe.replace("\\", "/")).name.lower() in ("msiexec", "msiexec.exe"):
+        exe = "msiexec"
+    else:
+        m = re.match(r"^([A-Za-z]):[\\/](.*)$", exe)
+        if m and m.group(1).lower() == "c":
+            unix = _resolve_ci(app.path / "drive_c", re.split(r"[\\/]+", m.group(2)))
+            if unix is not None:
+                exe = str(unix)
+    return ["lox-run", "--prefix", app.key, "--cmd", "--", exe, *rest]
+
+
+def remove_app(app: WinApp) -> None:
+    """Delete the whole prefix plus its menu entries, icons and log."""
+    for _name, desktop, icon in app.menu:
+        if icon and Path(icon).is_file() and Path(icon).parent == data_home() / "lox" / "icons":
+            Path(icon).unlink(missing_ok=True)
+        desktop.unlink(missing_ok=True)
+    (data_home() / "lox" / "logs" / f"{app.key}.log").unlink(missing_ok=True)
+    shutil.rmtree(app.path)

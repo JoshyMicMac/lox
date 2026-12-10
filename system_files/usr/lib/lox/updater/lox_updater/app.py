@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import datetime
 import subprocess
 import sys
 import traceback
+from pathlib import Path
 from typing import Callable
 
-from PyQt6.QtCore import QObject, Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtCore import QObject, Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QFont, QIcon
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
+    QInputDialog,
     QHeaderView, QLabel, QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
     QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -102,6 +105,125 @@ def card(*widgets) -> QFrame:
     for w in widgets:
         lay.addWidget(w)
     return fr
+
+
+# --------------------------------------------------------------- Apps page --
+
+class AppsPage(Page):
+    """Installed Windows apps, like Windows' "Apps & features"."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        lay = QVBoxLayout(self)
+        lay.addWidget(heading("Installed Windows apps"))
+        lay.addWidget(note("Each Windows app has its own private Windows folder (a \"prefix\"). Uninstall runs the "
+                           "app's own uninstaller. Remove completely also deletes its settings and saved data."))
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["App", "Size", "Last used", "Runs with"])
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.verticalHeader().setVisible(False)
+        self.table.itemSelectionChanged.connect(self.update_buttons)
+        lay.addWidget(self.table, 1)
+        self.empty = note("No Windows apps yet. Double-click an .exe or installer in the file manager to add one.")
+        lay.addWidget(self.empty)
+        row = QHBoxLayout()
+        self.btn_files = QPushButton(QIcon.fromTheme("folder-open"), "Open C: drive")
+        self.btn_settings = QPushButton(QIcon.fromTheme("configure"), "App settings")
+        self.btn_uninstall = QPushButton(QIcon.fromTheme("edit-delete"), "Uninstall…")
+        self.btn_remove = QPushButton(QIcon.fromTheme("edit-delete-remove"), "Remove completely…")
+        for btn in (self.btn_files, self.btn_settings, self.btn_uninstall, self.btn_remove):
+            row.addWidget(btn)
+        row.addStretch()
+        lay.addLayout(row)
+        self.btn_files.clicked.connect(self.open_files)
+        self.btn_settings.clicked.connect(self.open_settings)
+        self.btn_uninstall.clicked.connect(self.uninstall)
+        self.btn_remove.clicked.connect(self.remove)
+        self.apps: list[b.WinApp] = []
+        self.sizes: list[int] = []
+        self.update_buttons()
+
+    def refresh(self):
+        self.start(lambda: [(a, b.dir_size(a.path)) for a in b.list_apps()], on_done=self.show,
+                   busy_text="Looking at installed Windows apps…")
+
+    def show(self, rows):
+        self.apps = [a for a, _ in rows]
+        self.sizes = [s for _, s in rows]
+        self.table.setRowCount(len(rows))
+        for i, (a, size) in enumerate(rows):
+            icon = QIcon(a.icon) if Path(a.icon).is_file() else QIcon.fromTheme(a.icon)
+            used = datetime.datetime.fromtimestamp(a.last_used).strftime("%Y-%m-%d") if a.last_used else "–"
+            cells = (a.title, b.human_size(size), used, "Proton" if a.runner == "proton" else "System Wine")
+            for col, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                if col == 0:
+                    item.setIcon(icon)
+                    item.setToolTip(f"Prefix: {a.path}")
+                self.table.setItem(i, col, item)
+        self.empty.setVisible(not rows)
+        self.table.setVisible(bool(rows))
+        self.update_buttons()
+
+    def current(self) -> b.WinApp | None:
+        rows = {i.row() for i in self.table.selectedIndexes()}
+        return self.apps[rows.pop()] if len(rows) == 1 else None
+
+    def update_buttons(self):
+        a = self.current()
+        for btn in (self.btn_files, self.btn_settings, self.btn_uninstall, self.btn_remove):
+            btn.setEnabled(a is not None)
+
+    def open_files(self):
+        if a := self.current():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(a.path / "drive_c")))
+
+    def open_settings(self):
+        if a := self.current():
+            subprocess.Popen(["lox-run", "--prefix", a.key, "--settings", "--", str(a.path)])
+
+    def uninstall(self):
+        a = self.current()
+        if not a:
+            return
+        progs = a.main_programs
+        if not progs:
+            if QMessageBox.question(self, APP_NAME, f"{a.title} has no uninstaller (it may be a portable app).\n\n"
+                                    "Remove it completely instead?") == QMessageBox.StandardButton.Yes:
+                self.remove()
+            return
+        prog = progs[0]
+        if len(progs) > 1:
+            name, ok = QInputDialog.getItem(self, APP_NAME, "Which program do you want to uninstall?",
+                                            [p["DisplayName"] for p in progs], 0, False)
+            if not ok:
+                return
+            prog = next(p for p in progs if p["DisplayName"] == name)
+        self.start(run_command, b.uninstall_command(a, prog), on_done=lambda _: self.after_uninstall(a),
+                   busy_text=f"Uninstalling {prog['DisplayName']}… (finish the uninstaller's window)")
+
+    def after_uninstall(self, a: b.WinApp):
+        self.refresh()
+        left = [p for p in b.read_uninstall_entries(a.path) if not b.HIDDEN_PROGRAMS.match(p["DisplayName"])]
+        if not left and QMessageBox.question(
+                self, APP_NAME, f"{a.title} is uninstalled. Also delete its leftover folder "
+                "(settings, saves, runtimes)?") == QMessageBox.StandardButton.Yes:
+            self.start(b.remove_app, a, on_done=lambda _: self.refresh(), busy_text="Removing leftovers…")
+
+    def remove(self):
+        a = self.current()
+        if not a:
+            return
+        size = self.sizes[self.apps.index(a)]
+        if QMessageBox.warning(
+                self, APP_NAME, f"Remove {a.title} completely?\n\nThis deletes its whole Windows folder "
+                f"({b.human_size(size)}), including settings and saved games stored there, and its menu entries.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            self.start(b.remove_app, a, on_done=lambda _: self.refresh(), busy_text=f"Removing {a.title}…")
 
 
 # ----------------------------------------------------------- Proton & Wine --
@@ -398,9 +520,9 @@ class MainWindow(QMainWindow):
         central = QWidget()
         lay = QVBoxLayout(central)
         self.tabs = QTabWidget()
-        self.pages = [ProtonPage(self), DriversPage(self), SystemPage(self)]
-        for page, (title, icon) in zip(self.pages, (("Proton && Wine", "wine"), ("Graphics drivers", "video-display"),
-                                                    ("System", "computer"))):
+        self.pages = [AppsPage(self), ProtonPage(self), DriversPage(self), SystemPage(self)]
+        for page, (title, icon) in zip(self.pages, (("Apps", "applications-other"), ("Proton && Wine", "wine"),
+                                                    ("Graphics drivers", "video-display"), ("System", "computer"))):
             self.tabs.addTab(page, QIcon.fromTheme(icon), title)
         lay.addWidget(self.tabs, 1)
         self.busy_label = QLabel("")
@@ -483,7 +605,7 @@ def main() -> int:
     win = MainWindow()
     if "--page" in sys.argv:
         name = sys.argv[sys.argv.index("--page") + 1]
-        win.tabs.setCurrentIndex({"proton": 0, "drivers": 1, "system": 2}.get(name, 0))
+        win.tabs.setCurrentIndex({"apps": 0, "proton": 1, "drivers": 2, "system": 3}.get(name, 0))
     win.show()
     return app.exec()
 

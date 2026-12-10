@@ -51,7 +51,12 @@ Newest entries first. Each session: what changed, what was decided, and what is 
     hints, plus a one-click `pkexec bootc switch` to the other edition (same registry/tag).
   - *System*: edition/version, update (`pkexec bootc upgrade`), rollback, restart. Shows a notice when the base is
     frozen (reads `/usr/share/lox/image-info`, written at build time).
-  - Backend tests: `tests/test_updater_backend.py` (24 checks; CI runs it before every build; `--online` also
+  - *Apps* (first tab, like Windows' "Apps & features"): one row per prefix, named from the prefix's Windows
+    registry (`…\CurrentVersion\Uninstall` in system.reg/user.reg, incl. Wow6432Node; system components and
+    VC++/.NET/DirectX runtimes hidden) or its menu entry. Size, last used, runner. *Uninstall* runs the app's own
+    UninstallString inside its prefix via the new `lox-run --prefix KEY --cmd -- PROGRAM`, then offers to delete
+    the leftovers. *Remove completely* deletes the prefix, its menu entries, icons and log.
+  - Backend tests: `tests/test_updater_backend.py` (31 checks; CI runs it before every build; `--online` also
     checks the real GitHub releases). The window was smoke-tested off-screen on Windows with screenshots.
 
 ### NOT verified yet (needs real hardware; Hyper-V's mouse is an absolute tablet, so lox-mouse ignores it in a VM)
@@ -62,7 +67,7 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 - [ ] Mice whose motion node also reports keyboard keys are skipped on purpose (gaming mice with macro keys
       usually use a separate node). Touchpads aren't touched.
 - [ ] Only the default pointer speed (10/20) is modelled; other slider values have their own multipliers (not measured).
-- [ ] Lox Updater on Linux: `bootc status --json` without root (falls back to `rpm-ostree status --json`),
+- [ ] Lox Updater on Linux: Apps tab uninstall with a real installer (7-Zip, Notepad++), `bootc status --json` without root (falls back to `rpm-ostree status --json`),
       pkexec prompts for bootc, the GE-Proton install end to end (~600 MB), and the Breeze look of the window.
 - [ ] Taskbar menu (VM-testable): "Task Manager" appears when right-clicking empty taskbar space and the
       task manager widget's empty area; the standard entries are still there. New users only: users whose

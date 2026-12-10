@@ -34,6 +34,9 @@ Options:
   --winecfg              run winecfg inside the app's prefix
   --winetricks [VERBS]   run winetricks inside the app's prefix
   --sync-menu            refresh the app-menu entries made from the prefix's shortcuts
+  --prefix KEY --cmd -- PROGRAM [ARGS]
+                         run a Windows built-in (e.g. msiexec /x {GUID}) or a program
+                         inside the prefix KEY (used by Lox Updater to uninstall apps)
   --list                 list all prefixes
   -h, --help             show this help
 
@@ -362,6 +365,7 @@ main() {
             --settings) action=settings; shift ;;
             --winecfg) action=winecfg; shift ;;
             --sync-menu) action=syncmenu; shift ;;
+            --cmd) action=cmd; shift ;;
             --winetricks) action=winetricks; shift ;;
             --list) list_prefixes; exit 0 ;;
             --version) echo "$LOX_VERSION"; exit 0 ;;
@@ -375,9 +379,14 @@ main() {
     (($#)) || { usage >&2; exit 2; }
     local file=$1
     shift
-    [[ -e $file ]] || die "no such file: $file"
     local abs
-    abs=$(realpath -- "$file")
+    if [[ $action == cmd ]]; then
+        [[ -n $prefix_override ]] || die "--cmd needs --prefix KEY"
+        abs=$file # Windows built-in or a path inside the prefix; may not exist as a file here
+    else
+        [[ -e $file ]] || die "no such file: $file"
+        abs=$(realpath -- "$file")
+    fi
 
     KEY=${prefix_override:-$(prefix_key_for "$abs")}
     PREFIX="$LOX_PREFIXES/$KEY"
@@ -420,7 +429,7 @@ main() {
         winetricks) flock -u 9; run_winetricks "$@"; exit $? ;;
     esac
     ensure_dpi
-    ensure_deps "$abs"
+    [[ $action == cmd ]] || ensure_deps "$abs"
     flock -u 9
     exec 9>&-
 
