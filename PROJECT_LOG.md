@@ -30,7 +30,11 @@ Newest entries first. Each session: what changed, what was decided, and what is 
   stops with `requested repository not found: for distribution "bazzite-45"` (BIB only builds installers for
   distros it has repo definitions for). qcow2 failed on `customizations.filesystem: not supported` and an
   osbuild `mount … permission denied` (Ubuntu's AppArmor user-namespace restriction). Changes: the ISO leg is out of the
-  matrix, disk.toml is now empty, and the workflow relaxes the AppArmor sysctls; qcow2 is being retried.
+  matrix, disk.toml is now empty, and the workflow relaxes the AppArmor sysctls. Retry (run 48662728102): the
+  `customizations.filesystem` error is gone, but osbuild still fails with `mount: /run/osbuild/containers/storage:
+  permission denied`, so the AppArmor userns sysctls were not the cause. Next ideas: run BIB directly with
+  `--security-opt apparmor=unconfined` instead of the action, try the `ubuntu-24.04` runner, or check the
+  bootc-image-builder-action issues for ubuntu-26.04. The VM route doesn't need it.
   **VM testing route now: official Bazzite ISO → `bootc switch ghcr.io/joshymicmac/lox:latest`** (README),
   before the first desktop login so Lox's per-user defaults apply.
 - **Open problem: a real Lox installer ISO.** Universal Blue's own answer is
