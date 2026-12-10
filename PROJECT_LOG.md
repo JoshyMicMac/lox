@@ -28,6 +28,14 @@ Newest entries first. Each session: what changed, what was decided, and what is 
   the Python model (0 mismatches locally). KWin gets a flat 1:1 profile for the virtual device via `/etc/xdg/kcminputrc`.
   Fullscreen windows switch to raw 1:1 (KWin script → systemd user unit → control socket).
 
+- **Taskbar right-click → "Task Manager"** (owner wants the Windows right-click entry, not a pinned icon).
+  Plasma has no setting for custom panel-menu entries, so `src/lox-taskbarmenu/` is a small C++ containment-action
+  plugin: Plasma's standard panel menu (Add Widgets / applet entries / panel settings / Remove while editing) with
+  "Task Manager" (Plasma System Monitor, shows Ctrl+Shift+Esc) on top. It's built in a copy of the base image
+  against its exact Plasma/KF6/Qt (`build-in-image.sh`). If matching `-devel` packages are gone (frozen base +
+  moving repos), the plugin is skipped with a warning and the standard menu stays. `build.sh` switches
+  `[Panel][ContainmentActions]` in the desktop shell's `defaults` to `org.kde.lox.taskbarmenu`.
+
 ### NOT verified yet (needs real hardware; Hyper-V's mouse is an absolute tablet, so lox-mouse ignores it in a VM)
 - [ ] KWin applies the per-device `[Libinput][4617][1][Lox Windows Pointer]` flat profile from `/etc/xdg`.
 - [ ] libinput flat + speed 0 is exactly 1:1 for a uinput device with no MOUSE_DPI (expected: normalized at 1000 dpi = x1).
@@ -36,6 +44,9 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 - [ ] Mice whose motion node also reports keyboard keys are skipped on purpose (gaming mice with macro keys
       usually use a separate node). Touchpads aren't touched.
 - [ ] Only the default pointer speed (10/20) is modelled; other slider values have their own multipliers (not measured).
+- [ ] Taskbar menu (VM-testable): "Task Manager" appears when right-clicking empty taskbar space and the
+      task manager widget's empty area; the standard entries are still there. New users only: users whose
+      `plasma-org.kde.plasma.desktop-appletsrc` already saved `[ActionPlugins]` keep the old menu.
 
 ---
 

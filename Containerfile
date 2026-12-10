@@ -18,11 +18,18 @@ RUN dnf5 install -y gcc glibc-devel kernel-headers && \
     /test_ballistics golden.txt && \
     gcc -O2 -Wall -Wextra -o /lox-mouse lox-mouse.c -lm
 
+# lox-taskbarmenu (right-click taskbar -> Task Manager): a Plasma plugin, built in
+# a copy of the base image so it matches that image's exact Plasma/Qt versions.
+FROM ${BASE_IMAGE} AS lox-plasma-build
+COPY src/lox-taskbarmenu /src
+RUN bash /src/build-in-image.sh
+
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 COPY --from=lox-mouse-build /lox-mouse /bin/lox-mouse
+COPY --from=lox-plasma-build /out /plasma
 
 # Base Image
 FROM ${BASE_IMAGE}

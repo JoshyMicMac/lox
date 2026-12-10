@@ -30,6 +30,17 @@ rm -f \
     /etc/skel/.config/autostart/bazzite-portal.desktop \
     /etc/xdg/autostart/bazzite-announcement.desktop
 
+### Taskbar right-click menu with "Task Manager" (plugin built in the Containerfile)
+# New panels use it instead of Plasma's standard panel menu (same entries + Task Manager).
+if [[ -n "$(find /ctx/plasma -name 'org.kde.lox.taskbarmenu.so' -print -quit)" ]]; then
+    cp -a /ctx/plasma/. /
+    sed -i '/^\[Panel\]\[ContainmentActions\]/,/^\[/ s/^RightButton;NoModifier=org\.kde\.contextmenu$/RightButton;NoModifier=org.kde.lox.taskbarmenu/' \
+        /usr/share/plasma/shells/org.kde.plasma.desktop/contents/defaults
+    grep -A2 '^\[Panel\]\[ContainmentActions\]' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/defaults
+else
+    echo "WARNING: lox-taskbarmenu plugin not built; keeping Plasma's standard panel menu"
+fi
+
 ### KDE defaults (Windows-like behaviour, sharp text on fractional scaling)
 /ctx/kde-defaults.sh
 
