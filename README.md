@@ -101,10 +101,10 @@ The algorithm was measured on a real Windows 11 PC (`tools/winmouse/`). The resu
   (KWin script `lox-mouse-raw`). Manual switch: `/usr/libexec/lox/lox-mouse ctl raw|windows|status`.
 - Turn it off and go back to KDE's own acceleration: `sudo systemctl disable --now lox-mouse`.
 
-### Sandbox (optional, off by default for now)
+### Sandbox (on by default)
 
-`LOX_SANDBOX=1` (globally in `~/.config/lox/lox.conf`, per app in App settings, or right-click → *Run in
-sandbox*) runs the program in bubblewrap. Inside, the home folder is empty except for the app's prefix, the
+Every Windows program runs in bubblewrap (`LOX_SANDBOX=1`; turn it off per app in App settings with
+`LOX_SANDBOX=0`, or globally in `~/.config/lox/lox.conf`). Inside, the home folder is empty except for the app's prefix, the
 program's own folder, your user folders (Desktop, Documents, Downloads, Music, Pictures, Videos), Proton and
 fonts. SSH keys, browser profiles and other apps' data are invisible. The session D-Bus is hidden too, because a
 program could otherwise ask systemd to run commands outside the sandbox. Display and sound still work, and so does

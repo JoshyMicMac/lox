@@ -4,6 +4,52 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 
 ---
 
+## 2026-12-11: First real-system test (VM), fixes, branding finished
+
+### VM test results (Lox `4acde48` image, installed with `bootc install to-disk`, VirtualBox on the owner's PC)
+All PASS unless noted:
+- binfmt `lox-exe` enabled (magic 4d5a → /usr/bin/lox-run); Fedora's wine binfmt masked.
+- `xdg-mime` default for `.exe` and `.msi` = `lox-run.desktop`; Dolphin service menu installed.
+- Steam / Bazzite Portal autostart gone: logging in shows a clean desktop.
+- wine, umu-run, winetricks, bwrap present; Lox Updater backend imports; `list_apps()` shows
+  "7-Zip 23.01 (x64)" with its uninstaller.
+- lox-mouse active, created "Lox Windows Pointer", grabbed the VM's PS/2 mouse; KWin flat profile for it set.
+- KDE defaults in the user session: NumLock on, XwaylandClientsScale, RGB subpixel, Ctrl+Shift+Esc → System Monitor.
+- **Taskbar right-click shows "Task Manager  Ctrl+Shift+Esc"** (screenshot) and opens System Monitor; the panel
+  uses `org.kde.lox.taskbarmenu` (`[ActionPlugins][1]`), the desktop keeps the standard menu.
+- **7-Zip installer via `lox-run 7z2301-x64.exe /S`**: umu downloaded GE-Proton11-17 + steamrt4, installed in 20 s,
+  exit 0; **menu entry "7-Zip File Manager" auto-created with extracted 48x48 icon**; KRunner finds it; launching
+  it opens 7-Zip with its own taskbar icon (StartupWMClass works).
+- `./7z.exe` via binfmt runs inside its prefix (84 s in this VM: nested virtualization on Hyper-V-backed WHP,
+  83 s of it kernel time. Re-check the start-up time on real hardware).
+- **Sandbox verified**: a Windows `cmd` run sandboxed could NOT read `~/secret.txt` or `~/.ssh/*` ("File not found"),
+  could read `~/Documents`; Proton/pressure-vessel works nested in bwrap (exit 0, 26 s vs 21 s without).
+  → **LOX_SANDBOX=1 is now the default**, as originally requested.
+
+### Bugs found by the test, fixed
+- Sandbox + Proton: `bwrap: Can't find source path /run/user/1000/bus`. The hidden D-Bus socket was still named in
+  DBUS_SESSION_BUS_ADDRESS, so pressure-vessel tried to mount it. Fix: `--unsetenv DBUS_SESSION_BUS_ADDRESS`.
+- `--cmd` with Windows built-ins (`cmd`, `msiexec`) under umu: `PermissionError: '<cwd>/cmd'` when the current
+  folder isn't readable. Fix: lox-run now starts programs in their own folder (as Windows does) and built-ins in
+  the prefix. This also matters for the Apps tab's MSI uninstall.
+- Both were verified in the VM with the patched script (`bootc usr-overlay`).
+
+### Branding, part 2
+- Remaining Bazzite bits seen in the VM: Start button logo and wallpaper (desktop, lock and login screens).
+  New: Lox wallpaper package (`/usr/share/wallpapers/Lox`, 4K JPEG), `lox-branding.js` Plasma update script (also
+  appended to the default layout for new users) that swaps Bazzite's default wallpaper and Start icon (user choices
+  are kept), Bazzite logo icon names overwritten with the Lox logo, lock screen (kscreenlockerrc) and login screen
+  (plasmalogin defaults.conf). The update script was run live in the VM: Lox wallpaper and Start icon confirmed.
+
+### Test-VM notes (for next time)
+- Fresh bootc installs keep re-applying presets (`disable sshd.service`), so enabling sshd from outside doesn't stick.
+  Use the kernel arg `systemd.wants=` on the BLS entry, plus a oneshot unit to create the test user.
+- The EFI boot order prefers the installed disk; to boot the live ISO again, detach the disk and hot-plug it after boot.
+- Background programs started over SSH need the session env from plasmashell (`WAYLAND_DISPLAY=wayland-1`,
+  `XAUTHORITY=/run/user/1000/xauth_*`), or X11 apps hang on "Authorization required".
+
+---
+
 ## 2026-12-10 (late): Lox branding, VM install
 
 ### Done

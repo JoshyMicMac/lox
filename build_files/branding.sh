@@ -48,6 +48,28 @@ print(json.dumps(d, indent=2))
 EOF
 fi
 
+### Logo icons: Bazzite's logo icon names now show the Lox logo (Start button, About fallbacks)
+for name in distributor-logo-steamdeck distributor-logo distributor-logo-white bazzite-logo bazzite-logo-white bazzite-logo-le; do
+    f=/usr/share/icons/hicolor/scalable/places/${name}.svg
+    [[ -e $f ]] && cp -f /usr/share/pixmaps/lox-logo.svg "$f"
+done
+gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+
+### Wallpaper: new users get the Lox wallpaper and Start icon (existing users via the update script)
+LAYOUT=/usr/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
+UPDATE=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/lox-branding.js
+if [[ -f $LAYOUT ]] && ! grep -q LOX_WALLPAPER "$LAYOUT"; then
+    printf '\n' >>"$LAYOUT"
+    cat "$UPDATE" >>"$LAYOUT"
+fi
+# Login screen (plasmalogin) wallpaper
+LOGIN=/usr/lib/plasmalogin/defaults.conf
+LOX_WP=/usr/share/wallpapers/Lox/contents/images/3840x2160.jpg
+if [[ -f $LOGIN ]]; then
+    sed -i -E "s#^(Image|PreviewImage)=.*#\1=file://${LOX_WP}#" "$LOGIN"
+    cat "$LOGIN"
+fi
+
 ### Boot splash: the Plymouth watermark lives in the initramfs, so rebuild it
 # (same dracut call as Bazzite's build-initramfs.sh).
 KVER=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)

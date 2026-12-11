@@ -30,6 +30,9 @@ kset kcminputrc "Libinput/4617/1/Lox Windows Pointer" PointerAcceleration 0
 # Raw 1:1 motion while a fullscreen window is focused (games), like Windows raw input.
 kset kwinrc Plugins lox-mouse-rawEnabled true
 
+### Lock screen wallpaper (the desktop and login screen are set in branding.sh)
+kset kscreenlockerrc "Greeter/Wallpaper/org.kde.image/General" Image "file:///usr/share/wallpapers/Lox/contents/images/3840x2160.jpg"
+
 ### Sharp text at 1440p with fractional scaling (e.g. 125%)
 # X11 apps (incl. Wine/Proton games and Electron apps on XWayland) render at the
 # real resolution instead of being upscaled (the main cause of blurry text).

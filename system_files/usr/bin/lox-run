@@ -333,7 +333,9 @@ sandbox_cmd() {
     for f in "$rt"/wayland-* "$rt"/pipewire-0 "$rt"/pulse "$rt"/xauth_*; do
         [[ -e $f && $f != *.lock ]] && SANDBOX+=(--bind "$f" "$f")
     done
-    SANDBOX+=(--setenv LOX_SANDBOXED 1 --die-with-parent --)
+    # The bus socket is hidden above; also drop the variable pointing at it, or
+    # pressure-vessel (Proton's container) tries to mount the missing socket and fails.
+    SANDBOX+=(--unsetenv DBUS_SESSION_BUS_ADDRESS --setenv LOX_SANDBOXED 1 --die-with-parent --)
     log "sandboxed: only the prefix, the program's folder and your user folders are visible"
 }
 
@@ -345,6 +347,14 @@ launch() {
     build_cmd "$file"
     use_dgpu
     sandbox_cmd "$file"
+    # Like Windows: a program starts in its own folder (some apps load files relative
+    # to it). Built-ins (msiexec, cmd) start in the prefix. This also keeps umu from
+    # probing an unreadable current folder.
+    if [[ $file == /* && -f $file ]]; then
+        cd -- "$(dirname -- "$file")" || cd -- "$PREFIX"
+    else
+        cd -- "$PREFIX"
+    fi
     case $RUNNER in
         proton)
             command -v umu-run >/dev/null || die "umu-run not found; try --runner wine"
