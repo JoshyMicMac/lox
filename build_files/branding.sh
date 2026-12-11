@@ -41,7 +41,7 @@ if [[ -f $INFO ]]; then
 import json, sys
 path, name, vendor = sys.argv[1:]
 d = json.load(open(path))
-d.update({"image-name": name, "image-vendor": vendor,
+d.update({"image-name": name, "image-vendor": vendor, "image-tag": "latest", "image-branch": "latest",
           "image-ref": f"ostree-unverified-registry:ghcr.io/{vendor}/{name}"})
 json.dump(d, open(path, "w"), indent=2)
 print(json.dumps(d, indent=2))

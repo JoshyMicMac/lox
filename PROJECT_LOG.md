@@ -41,7 +41,21 @@ All PASS unless noted:
   are kept), Bazzite logo icon names overwritten with the Lox logo, lock screen (kscreenlockerrc) and login screen
   (plasmalogin defaults.conf). The update script was run live in the VM: Lox wallpaper and Start icon confirmed.
 
+### Branding verified in the VM (after `bootc upgrade` to e77445f + reboot)
+Boot splash shows the Lox logo (above it is the firmware/BGRT logo, the motherboard logo on real PCs), boot menu
+entry "Lox (ostree:0)", `hostnamectl` → Operating System: Lox, hostname `lox`, login + lock screen + desktop
+wallpaper = Lox, Start button = Lox logo, System Settings → About = "Lox 45, Desktop Edition" with logo and link,
+terminal banner "Welcome to Lox". The update itself downloaded only 1.2 GB (13 of 128 layers).
+Fixed after this check: image-info.json still had `image-tag: stable` (Lox publishes `:latest`; the banner and
+Bazzite's ujust rebase helpers read it) → now `latest`; Nerd Font link icons in the banner showed as `****` → removed.
+
 ### Test-VM notes (for next time)
+- The first `bootc upgrade` was lost at reboot: `ostree-finalize-staged: Remounting /boot read-write: Invalid argument`.
+  Cause: `bootc install to-disk --filesystem btrfs` puts /boot inside the root fs, so systemd's GPT auto-generator
+  mounts the ESP automount over /boot. Real installs (Bazzite installer, separate /boot) don't have this layout.
+  Workaround in the VM: `systemctl stop boot.automount boot.mount; mount --bind -o ro /sysroot/boot /boot`, then stage
+  again. For future test installs, give `bootc install to-disk` a separate /boot (`--block-setup` / partitioning) or
+  add `systemd.gpt_auto=0`.
 - Fresh bootc installs keep re-applying presets (`disable sshd.service`), so enabling sshd from outside doesn't stick.
   Use the kernel arg `systemd.wants=` on the BLS entry, plus a oneshot unit to create the test user.
 - The EFI boot order prefers the installed disk; to boot the live ISO again, detach the disk and hot-plug it after boot.

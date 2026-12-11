@@ -13,6 +13,6 @@ Windows programs run like native ones: double-click an `.exe`, or run `./app.exe
 | `fastfetch` | View system information |
 
 ${MOTD_TIP}
-- **** [Lox on GitHub](https://github.com/JoshyMicMac/lox)
-- **** [Report an issue](https://github.com/JoshyMicMac/lox/issues)
-- **󰈙** Lox is built on [Bazzite](https://docs.bazzite.gg/)
+- [Lox on GitHub](https://github.com/JoshyMicMac/lox)
+- [Report an issue](https://github.com/JoshyMicMac/lox/issues)
+- Lox is built on [Bazzite](https://docs.bazzite.gg/)
