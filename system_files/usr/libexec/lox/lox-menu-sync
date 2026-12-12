@@ -318,6 +318,10 @@ def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "--parse":  # debugging aid
         print(parse_lnk(Path(argv[1]).read_bytes()))
         return 0
+    if len(argv) == 2 and argv[0] == "--icon":  # used by Lox Updater
+        exe = Path(argv[1])
+        print(extract_icon(exe, hashlib.sha1(str(exe).encode()).hexdigest()[:12]) if exe.is_file() else "")
+        return 0
     if len(argv) != 2:
         print(__doc__.strip(), file=sys.stderr)
         return 2

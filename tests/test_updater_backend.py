@@ -209,6 +209,27 @@ check(not pfx.exists() and not (icons / "abc.png").exists()
       and (b.apps_dir() / "lox-other-thing.desktop").exists(),
       "remove_app deletes prefix, its menu entries and icons, nothing else")
 
+# --- portable apps, release file names, version text ---------------------------------
+port = b.prefixes_dir() / "dolphin-05980c38" / ".lox"
+port.mkdir(parents=True)
+(port / "program").write_text("/home/x/Downloads/Dolphin-x64/Dolphin.exe\n")
+check({a.key: a for a in b.list_apps()}["dolphin-05980c38"].title == "Dolphin", "portable app is named after its .exe")
+
+
+def fake_rel(tag, *stems):
+    return {"tag_name": tag, "assets": [{"name": s + e, "size": 1, "browser_download_url": s + e}
+                                        for s in stems for e in (".sha512sum", ".tar.gz")]}
+
+
+r = b._release_from_json(fake_rel("GE-Proton11-17", "GE-Proton11-17-aarch64", "GE-Proton11-17-x86_64", "GE-Proton11-17"))
+check(r and r.tarball_name == "GE-Proton11-17-x86_64.tar.gz" and r.checksum_url == "GE-Proton11-17-x86_64.sha512sum",
+      "x86_64 build and its own checksum are picked")
+check(r and b.is_installed(r), "a release umu installed counts as installed")
+r = b._release_from_json(fake_rel("GE-Proton10-3", "GE-Proton10-3"))
+check(r and r.tarball_name == "GE-Proton10-3.tar.gz", "older releases without -x86_64 still work")
+check(b.parse_rpm_ostree_status({"deployments": [{"booted": True, "version": None, "timestamp": 1797045492}]})
+      .booted_version.startswith("built 2026-12-"), "build date shown when the image has no version")
+
 # --- live GitHub ------------------------------------------------------------------------
 if "--online" in sys.argv:
     latest = b.latest_ge()

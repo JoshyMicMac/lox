@@ -223,12 +223,30 @@ ensure_deps() {
         [[ -n ${LOX_EXTRA_DEPS:-} ]] && printf '%s\n' ${LOX_EXTRA_DEPS}
     )
     ((${#missing[@]})) || return 0
+    # Don't slow down every start forever: give up after failing on 3 launches.
+    local fail_file="$PREFIX/.lox/deps.failed" fails=0 try
+    [[ -r $fail_file ]] && fails=$(<"$fail_file")
+    [[ $fails =~ ^[0-9]+$ ]] || fails=0
+    if ((fails >= 3)); then
+        log "skipping ${missing[*]}: failed on ${fails} launches (delete ${fail_file} to try again)"
+        return 0
+    fi
     log "installing dependencies into ${PREFIX}: ${missing[*]}"
-    notify "Preparing $(basename -- "$exe")" "Installing ${missing[*]} (first launch only)"
-    if run_winetricks -q "${missing[@]}"; then
-        printf '%s\n' "${missing[@]}" >>"$done_file"
-    else
-        log "warning: winetricks failed for: ${missing[*]} (continuing anyway)"
+    notify "Preparing $(basename -- "$exe")" "Installing ${missing[*]}. This is only needed once."
+    # A second try fixes damaged downloads: winetricks checks every file's
+    # checksum and downloads a bad one again. Never bypass that with --force.
+    for try in 1 2; do
+        if run_winetricks -q "${missing[@]}"; then
+            printf '%s\n' "${missing[@]}" >>"$done_file"
+            rm -f "$fail_file"
+            return 0
+        fi
+        log "warning: winetricks failed for: ${missing[*]} (try ${try} of 2)"
+    done
+    fails=$((fails + 1))
+    printf '%s' "$fails" >"$fail_file"
+    if ((fails >= 3)); then
+        notify "Could not install ${missing[*]}" "Starting without it. To try again: right-click the program, Windows app (Lox), Install components."
     fi
 }
 
@@ -505,15 +523,29 @@ main() {
     esac
 
     # Serialize prefix creation and dependency installs for the same app.
-    exec 9>"$PREFIX/.lox/lock"
-    flock 9
-    [[ $RUNNER == wine ]] && prepare_wine_prefix
+    # The same program double-clicked again while it is still being prepared would
+    # only queue a second copy, so ignore it. Another program in the prefix waits.
+    exec 9>>"$PREFIX/.lox/lock"
+    if ! flock -n 9; then
+        if [[ $action == run && $(cat "$PREFIX/.lox/preparing" 2>/dev/null) == "$abs" ]]; then
+            log "already being prepared, ignoring this launch: $abs"
+            notify "$(basename -- "$abs") is still getting ready" "It will open by itself."
+            exit 0
+        fi
+        flock 9
+    fi
+    printf '%s' "$abs" >"$PREFIX/.lox/preparing"
+    # 9>&-: Wine's background processes must not inherit (and keep holding) the lock.
+    [[ $RUNNER == wine ]] && prepare_wine_prefix 9>&-
     case $action in
         winecfg) flock -u 9; build_cmd winecfg; launch winecfg ;;
         winetricks) flock -u 9; run_winetricks "$@"; exit $? ;;
     esac
-    ensure_dpi
-    [[ $action == cmd ]] || ensure_deps "$abs"
+    ensure_dpi 9>&-
+    [[ $action == cmd ]] || ensure_deps "$abs" 9>&-
+    rm -f "$PREFIX/.lox/preparing"
+    # Lox Updater shows this program's name and icon for apps that have no installer.
+    [[ $action == run ]] && ! is_installer "$abs" && printf '%s\n' "$abs" >"$PREFIX/.lox/program"
     flock -u 9
     exec 9>&-
 

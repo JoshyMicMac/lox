@@ -4,6 +4,38 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 
 ---
 
+## 2026-12-12: Second VM test (double-click, VC++, Lox Updater, lock screen)
+
+### PASS
+- Double-clicking the official Windows build of the Dolphin emulator (2609b, portable) opens it, **sandboxed** (default).
+  Dolphin (file manager) shows the .exe's own icon. Start-up is about 5 s once prepared; the 84 s seen on
+  2026-12-11 was a one-off.
+- VC++ detected through the Qt DLLs; `vcrun2022` installs Microsoft's real DLLs (vcruntime140.dll 14.44).
+- Lox Updater, run off-screen as the real user: all four tabs load; installed GE-Proton11-15, cleanup removed
+  11-15 + 11-17 and kept 11-18; uninstalling 7-Zip (its uninstaller with /S) removed prefix and menu entry.
+- Lock screen shows the Lox wallpaper. `bootc upgrade` fetched 456 MB and applied (with the /boot workaround).
+
+### Fixed
+- A damaged VC++ download made every launch retry the install and show "first launch only". lox-run now retries once
+  in the same launch, gives up after 3 failed launches (`.lox/deps.failed`) and says so. **Don't use winetricks
+  --force**: the pinned checksum matches Microsoft's current signed file; the VM's copy was the bad one.
+- Double-clicking again while an app is being prepared queued extra copies: now ignored with a notification.
+  The prefix lock is no longer inherited by Wine's background processes.
+- Lox Updater: GE releases now ship `-x86_64` and plain archives; it picked the plain one and offered an installed
+  version as new. Portable apps show the .exe's name and icon. The System tab shows the build date.
+
+### Open
+- KDE asks "Would you like to launch this file?" on every .exe double-click (KIO OpenUrlJob treats it as a binary).
+  Setting: kiorc `[Executable scripts] behaviourOnLaunch`. It also covers scripts and Linux programs: owner's decision.
+- Unexplained corruption in this VM: 4 overwritten bytes in a 25 MB download (twice, different hashes), and two bootc
+  processes crashing at the same instruction, which made uupd report "System Update failed" once. Reruns were fine, and
+  12 downloads + a 3 GB write/read were clean. Suspects: VirtualBox on top of the Windows hypervisor, or the host.
+- `bootloader-update` and `ublue-os-media-automount` fail at boot here: odd install record and no fstab
+  (`bootc install to-disk`). Check both on a normal install.
+- Not tested: password prompts for system update/rollback/edition switch, uninstallers with a window, MSI uninstall.
+
+---
+
 ## 2026-12-11: First real-system test (VM), fixes, branding finished
 
 ### VM test results (Lox `4acde48` image, installed with `bootc install to-disk`, VirtualBox on the owner's PC)

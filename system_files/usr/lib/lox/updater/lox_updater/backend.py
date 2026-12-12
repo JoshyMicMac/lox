@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -231,15 +232,15 @@ def _github(path: str) -> object:
 
 
 def _release_from_json(rel: dict) -> Release | None:
+    # Newer releases ship the same build twice: GE-ProtonX-Y-x86_64 and GE-ProtonX-Y.
+    # Prefer the -x86_64 one like umu does, and only use a checksum of the same name.
+    assets = {a["name"]: a for a in rel.get("assets", [])}
     tar = digest = None
-    for a in rel.get("assets", []):
-        n = a["name"]
-        if "aarch64" in n:
-            continue
-        if n.endswith(("tar.gz", "tar.xz")) and n.startswith("GE-Proton"):
-            tar = a
-        elif n.endswith("sha512sum"):
-            digest = a
+    for stem in (f"{rel['tag_name']}-x86_64", rel["tag_name"]):
+        tar = assets.get(f"{stem}.tar.gz") or assets.get(f"{stem}.tar.xz")
+        digest = assets.get(f"{stem}.sha512sum")
+        if tar and digest:
+            break
     if not tar or not digest:
         return None
     return Release(rel["tag_name"], rel.get("published_at", "")[:10], tar["browser_download_url"],
@@ -257,8 +258,7 @@ def latest_ge() -> Release | None:
 
 
 def is_installed(release: Release) -> bool:
-    stem = re.sub(r"\.tar\.(gz|xz)$", "", release.tarball_name)
-    return any(b.name in (stem, release.tag) for b in installed_protons())
+    return any(b.name.removesuffix("-x86_64") == release.tag for b in installed_protons())
 
 
 def _download(url: str, dest: Path, progress: Progress, label: str, size: int = 0) -> None:
@@ -433,7 +433,9 @@ def parse_rpm_ostree_status(data: dict) -> ImageStatus:
     for d in deps:
         if d.get("booted"):
             st.booted_ref = d.get("container-image-reference", "")
-            st.booted_version = d.get("version", "")
+            st.booted_version = d.get("version") or ""
+            if not st.booted_version and d.get("timestamp"):
+                st.booted_version = "built " + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(d["timestamp"]))
         elif d.get("staged"):
             st.staged_ref = d.get("container-image-reference", "")
     st.rollback_available = any(not d.get("booted") and not d.get("staged") for d in deps)
@@ -594,6 +596,8 @@ class WinApp:
     menu: list[tuple[str, Path, str]]  # (name, .desktop file, icon)
     last_used: float
     runner: str
+    program: str = ""  # the .exe started last, for apps without an installer
+    program_icon: str = ""
 
     @property
     def title(self) -> str:
@@ -602,7 +606,7 @@ class WinApp:
             return main[0]["DisplayName"]
         if self.menu:
             return self.menu[0][0]
-        return self.key
+        return Path(self.program).stem or self.key
 
     @property
     def main_programs(self) -> list[dict]:
@@ -610,7 +614,7 @@ class WinApp:
 
     @property
     def icon(self) -> str:
-        return self.menu[0][2] if self.menu else "application-x-ms-dos-executable"
+        return (self.menu[0][2] if self.menu else self.program_icon) or "application-x-ms-dos-executable"
 
 
 def apps_dir() -> Path:
@@ -629,6 +633,15 @@ def _menu_entries(key: str) -> list[tuple[str, Path, str]]:
     return out
 
 
+def _program_icon(exe: str) -> str:
+    """The program's own icon (extracted once, then reused by lox-menu-sync)."""
+    try:
+        r = subprocess.run(["/usr/libexec/lox/lox-menu-sync", "--icon", exe], capture_output=True, text=True, timeout=20)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
 def list_apps() -> list[WinApp]:
     apps = []
     if not prefixes_dir().is_dir():
@@ -641,7 +654,14 @@ def list_apps() -> list[WinApp]:
         log = logs / f"{p.name}.log"
         last = max((x.stat().st_mtime for x in (log, p) if x.exists()), default=0.0)
         runner = _read_conf(p / ".lox" / "app.conf").get("LOX_RUNNER", default_runner)
-        apps.append(WinApp(p.name, p, read_uninstall_entries(p), _menu_entries(p.name), last, runner))
+        app = WinApp(p.name, p, read_uninstall_entries(p), _menu_entries(p.name), last, runner)
+        try:
+            app.program = (p / ".lox" / "program").read_text(errors="replace").strip()
+        except OSError:
+            pass
+        if app.program and not app.menu:
+            app.program_icon = _program_icon(app.program)
+        apps.append(app)
     apps.sort(key=lambda a: a.title.lower())
     return apps
 
@@ -665,9 +685,10 @@ def uninstall_command(app: WinApp, program: dict) -> list[str]:
 
 def remove_app(app: WinApp) -> None:
     """Delete the whole prefix plus its menu entries, icons and log."""
-    for _name, desktop, icon in app.menu:
+    for icon in [m[2] for m in app.menu] + [app.program_icon]:
         if icon and Path(icon).is_file() and Path(icon).parent == data_home() / "lox" / "icons":
             Path(icon).unlink(missing_ok=True)
+    for _name, desktop, _icon in app.menu:
         desktop.unlink(missing_ok=True)
     (data_home() / "lox" / "logs" / f"{app.key}.log").unlink(missing_ok=True)
     shutil.rmtree(app.path)
