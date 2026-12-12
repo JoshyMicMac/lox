@@ -503,8 +503,16 @@ class SystemPage(Page):
         self.frozen.setVisible(st.frozen)
 
     def update_system(self):
-        self.start(run_command, b.UPDATE_COMMAND, on_done=lambda _: (self.refresh(), self.win.offer_reboot(
-            "If an update was found, it is ready.")), busy_text="Updating the system…")
+        self.start(run_command, b.UPDATE_COMMAND, on_done=lambda _: self.start(
+            b.image_status, on_done=self.after_update, busy_text="Reading system status…"),
+            busy_text="Updating the system…")
+
+    def after_update(self, st: b.ImageStatus):
+        self.show(st)
+        if st.staged_ref:
+            self.win.offer_reboot("The update is ready.")
+        else:
+            QMessageBox.information(self, APP_NAME, "Lox is up to date.")
 
     def rollback(self):
         if QMessageBox.question(self, APP_NAME, "Go back to the previous system version at the next restart?") \
