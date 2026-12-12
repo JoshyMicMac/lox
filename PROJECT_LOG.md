@@ -39,6 +39,16 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 - Logo is now just the L (owner's choice). Privacy: rpm-ostree-countme masked, Homebrew analytics off. Lox's own code
   contacts only GitHub (GE-Proton releases) and ghcr.io.
 
+### Bazzite apps removed
+- `build_files/remove-bazzite-apps.sh`: Bazzite Portal (+ its search plugin, which offered to switch to Bazzite's
+  testing track), Bazzite Updater, the Documentation and Discourse menu entries, the Portal's taskbar pin, and
+  Bazzite's terminal tips (now `/usr/share/lox/tips.md`). `updates/lox-unpin-portal.js` unpins it for existing users.
+  Tested in the VM. What the Portal installed is still there as `ujust` commands.
+- Lox Updater: uninstalls MSI packages (REG_EXPAND_SZ command, `/x` instead of `/I`) and says whether an update was
+  found. System update through the GUI password prompt tested in the VM.
+- The "Lox ISO Test" VM froze once: VirtualBoxVM.exe itself crashed on the host (access violation in
+  VCRUNTIME140.dll). Not a Lox problem; both VMs now use the host I/O cache.
+
 ### Open
 - KDE asks "Would you like to launch this file?" on every .exe double-click (KIO OpenUrlJob treats it as a binary).
   Setting: kiorc `[Executable scripts] behaviourOnLaunch`. It also covers scripts and Linux programs: owner's decision.
