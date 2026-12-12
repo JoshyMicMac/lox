@@ -1,0 +1,57 @@
+#!/bin/bash
+# Shown when the live desktop starts: warn about things that break or endanger an
+# installation, then offer to install.
+warn=""
+add() { warn+="\n\n<b>$1</b>\n$2"; }
+
+if [[ ! -d /sys/firmware/efi ]]; then
+    yad --title="Lox" --on-top --image=dialog-error --button="Shut down:0" \
+        --text="This computer started in legacy BIOS mode, which Lox doesn't support.\nTurn on UEFI (turn off CSM/Legacy) in the BIOS settings and start again."
+    systemctl poweroff
+    exit 1
+fi
+
+mem_kb=$(awk '/^MemTotal/{print $2}' /proc/meminfo)
+((mem_kb < 5000000)) && add "Not much memory" \
+    "The installation needs about 8 GB and will probably fail with $((mem_kb / 1024 / 1024)) GB."
+
+lsblk -no FSTYPE | grep -qi bitlocker && add "A drive is encrypted with BitLocker" \
+    "Installing next to Windows can make Windows ask for its BitLocker recovery key. Have that key ready, or turn BitLocker off in Windows first. Erasing that drive deletes everything on it."
+
+# Other Linux systems: the installer reuses EFI/fedora and can break their boot loader.
+other=$(sudo sh -c '
+    m=$(mktemp -d)
+    for d in $(lsblk -nrpo PATH,PARTTYPE,RM | awk "tolower(\$2)==\"c12a7328-f81f-11d2-ba4b-00a0c93ec93b\" && \$3==0{print \$1}"); do
+        mount -o ro "$d" "$m" 2>/dev/null || continue
+        for g in "$m"/EFI/*/grub*.efi; do
+            [ -e "$g" ] || continue
+            n=$(basename "$(dirname "$g")")
+            case $n in [Bb][Oo][Oo][Tt]) ;; *) echo "$n on $d";; esac
+        done
+        umount "$m"
+    done
+    rmdir "$m"' 2>/dev/null | sort -u | paste -sd, | sed "s/,/, /g")
+[[ -n $other ]] && add "Another Linux is installed ($other)" \
+    "Lox can't share a drive's boot partition with another Linux. Use a different drive, or erase this one."
+
+payload=$(cat /usr/share/lox/live-payload 2>/dev/null)
+edition=${payload##*/}
+edition=${edition%%:*}
+want=$(python3 - "$edition" <<'PY' 2>/dev/null
+import sys
+sys.path.insert(0, "/usr/lib/lox/updater")
+from lox_updater import backend as b
+print(b.driver_advice(b.detect_gpus(), sys.argv[1]).recommended_image)
+PY
+)
+if [[ -n $want && $want != "$edition" ]]; then
+    add "This computer needs the $want edition" \
+        "This installer contains <b>$edition</b>. You can install it and then switch in Lox Updater, Graphics drivers, or use the $want installer instead."
+fi
+
+icon=lox-logo
+[[ -n $warn ]] && icon=dialog-warning
+yad --title="Welcome to Lox" --center --on-top --width=560 --image="$icon" --buttons-layout=center \
+    --text="<span size='x-large'>Welcome to Lox</span>\n\nThis is a live system: nothing on this computer changes until you install.\nIt runs from the USB drive, so it is slower than an installed Lox.${warn}" \
+    --button="Install Lox:10" --button="Look around first:0"
+[[ $? -eq 10 ]] && exec liveinst

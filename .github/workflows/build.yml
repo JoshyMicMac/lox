@@ -13,6 +13,8 @@ on:
       - '**/README.md'
       - 'PROJECT_LOG.md'
       - 'docs/**'
+      - 'installer/**'
+      - '.github/workflows/build-iso.yml'
   workflow_dispatch:
 
 env:

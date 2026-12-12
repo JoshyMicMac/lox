@@ -1,0 +1,2 @@
+#!/bin/bash
+printf '\n  Lox live system. Run "liveinst" to install Lox on this computer.\n\n'

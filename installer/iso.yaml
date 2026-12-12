@@ -1,0 +1,10 @@
+label: "Lox-Live"
+grub2:
+  timeout: 5
+  entries:
+    - name: "Try or install Lox"
+      linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=Lox-Live enforcing=0 rd.live.image"
+      initrd: "/images/pxeboot/initrd.img"
+    - name: "Try or install Lox (basic graphics, if the screen stays black)"
+      linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=Lox-Live enforcing=0 rd.live.image nomodeset"
+      initrd: "/images/pxeboot/initrd.img"

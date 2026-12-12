@@ -1,0 +1,10 @@
+/* Lox branding for the Anaconda web UI (structure from Bazzite's installer) */
+#badge { inline-size: 225px; block-size: 80px; background-image: url("logo.png"); background-size: contain; background-repeat: no-repeat; }
+.anaconda {
+    --brand-default-light: #2ec4b6;
+    --brand-default: #3a6ff0;
+    --brand-default-dark: #2a55c0;
+    .logo { background-image: url("logo.png"); filter: unset; }
+    /* No separate root account: the first user is an administrator. */
+    .pf-v6-c-form__section:has(#anaconda-screen-accounts-root-account-enable-root-account) { display: none; }
+}
