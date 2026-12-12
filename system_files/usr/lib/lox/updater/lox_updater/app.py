@@ -202,7 +202,12 @@ class AppsPage(Page):
             if not ok:
                 return
             prog = next(p for p in progs if p["DisplayName"] == name)
-        self.start(run_command, b.uninstall_command(a, prog), on_done=lambda _: self.after_uninstall(a),
+        cmd = b.uninstall_command(a, prog)
+        # MSI packages uninstall without asking; other uninstallers show their own window.
+        if "msiexec" in cmd and QMessageBox.question(self, APP_NAME, f"Uninstall {prog['DisplayName']}?") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.start(run_command, cmd, on_done=lambda _: self.after_uninstall(a),
                    busy_text=f"Uninstalling {prog['DisplayName']}… (finish the uninstaller's window)")
 
     def after_uninstall(self, a: b.WinApp):

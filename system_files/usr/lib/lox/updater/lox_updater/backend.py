@@ -546,7 +546,7 @@ def read_uninstall_entries(prefix: Path) -> list[dict]:
                 current = key if re.search(r"\\currentversion\\uninstall\\[^\\]+$", key, re.I) else None
                 vals = {}
             elif current and line.startswith('"'):
-                m = re.match(r'^"((?:[^"\\]|\\.)*)"=(?:"((?:[^"\\]|\\.)*)"|dword:([0-9a-fA-F]{8}))\s*$', line)
+                m = re.match(r'^"((?:[^"\\]|\\.)*)"=(?:(?:str\(\w+\):)?"((?:[^"\\]|\\.)*)"|dword:([0-9a-fA-F]{8}))\s*$', line)
                 if m:
                     vals[_reg_unescape(m.group(1))] = (_reg_unescape(m.group(2)) if m.group(2) is not None
                                                        else str(int(m.group(3), 16)))
@@ -676,6 +676,9 @@ def uninstall_command(app: WinApp, program: dict) -> list[str]:
     exe, rest = args[0], args[1:]
     if Path(exe.replace("\\", "/")).name.lower() in ("msiexec", "msiexec.exe"):
         exe = "msiexec"
+        # MSI packages register "/I{GUID}", which opens a change/repair dialog. /x uninstalls.
+        # /qb: only a progress bar. Wine's full dialog says "Install" while uninstalling.
+        rest = [re.sub(r"^/i(?=\{|$)", "/x", a, flags=re.I) for a in rest] + ["/qb"]
     else:
         m = re.match(r"^([A-Za-z]):[\\/](.*)$", exe)
         if m and m.group(1).lower() == "c":

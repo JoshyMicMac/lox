@@ -177,7 +177,7 @@ pfx = b.prefixes_dir() / "7zip"
 
 [Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{CAFE}] 1702000000
 "DisplayName"="Caf\xe9 Tool"
-"UninstallString"="MsiExec.exe /I{CAFE}"
+"UninstallString"=str(2):"MsiExec.exe /I{CAFE}"
 
 [Software\\Microsoft\\Windows\\CurrentVersion\\Run] 1702000000
 "DisplayName"="not an uninstall key"
@@ -202,7 +202,7 @@ check([m[0] for m in a7.menu] == ["7-Zip File Manager"], "only this prefix's men
 cmd = b.uninstall_command(a7, a7.programs[0])
 check(cmd[:5] == ["lox-run", "--prefix", "7zip", "--cmd", "--"] and Path(cmd[5]).parts[-2:] == ("7-Zip", "Uninstall.exe")
       and cmd[6:] == ["/S"], f"uninstaller path mapped into the prefix: {cmd}")
-check(b.uninstall_command(a7, a7.programs[2])[5:] == ["msiexec", "/I{CAFE}"], "MsiExec uninstall goes to msiexec")
+check(b.uninstall_command(a7, a7.programs[2])[5:] == ["msiexec", "/x{CAFE}", "/qb"], "MSI packages are found and uninstalled with msiexec /x")
 b.remove_app(a7)
 check(not pfx.exists() and not (icons / "abc.png").exists()
       and not (b.apps_dir() / "lox-7zip-7-zip-file-manager.desktop").exists()
