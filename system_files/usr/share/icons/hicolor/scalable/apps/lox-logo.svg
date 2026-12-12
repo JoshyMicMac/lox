@@ -6,7 +6,5 @@
     </linearGradient>
   </defs>
   <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#g)"/>
-  <!-- "L" made of a window frame with a run arrow: Windows programs, natively -->
-  <path d="M78 60 v116 h100" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M120 84 l48 34 l-48 34 z" fill="#fff"/>
+  <path d="M90 66 v124 h80" fill="none" stroke="#fff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

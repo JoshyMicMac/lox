@@ -53,7 +53,8 @@ mkdir -p /var/lib/rpm-state # needed by the Anaconda web UI
     echo '%include /usr/share/anaconda/post-scripts/lox.ks'
 } >>/usr/share/anaconda/interactive-defaults.ks
 
-### Lox logo in the installer
+### Lox logo and colours in the installer (again: the packages above overwrote them)
+cp -a /src/system_files/usr/share/cockpit/. /usr/share/cockpit/
 for size in 48x48 scalable symbolic; do
     d=/usr/share/icons/hicolor/${size}/apps
     n=org.fedoraproject.AnacondaInstaller
@@ -62,6 +63,9 @@ for size in 48x48 scalable symbolic; do
     rm -f "${d:?}/${n:?}".*
     cp /usr/share/pixmaps/lox-logo.svg "$d/$n.svg"
 done
+
+# Not the Lox logo for the install button: it would look like a second Start button.
+sed -i 's/^Icon=.*/Icon=system-software-install/' /usr/share/applications/liveinst.desktop
 
 ### Things that make no sense on a live system
 for s in rpm-ostree-countme.service tailscaled.service bazzite-hardware-setup.service ublue-hardware-setup.service \

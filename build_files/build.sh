@@ -50,6 +50,13 @@ fi
 ### KDE defaults (Windows-like behaviour, sharp text on fractional scaling)
 /ctx/kde-defaults.sh
 
+### Privacy: no usage counting
+# Fedora's anonymous install counter. Masked, because presets would enable it again.
+systemctl mask rpm-ostree-countme.timer
+# Homebrew (from Bazzite) reports usage statistics unless told not to.
+mkdir -p /etc/homebrew
+echo 'HOMEBREW_NO_ANALYTICS=1' >>/etc/homebrew/brew.env
+
 ### binfmt_misc
 # Fedora's wine-systemd subpackage registers MZ files to /usr/bin/wine.
 # Mask it so our rule (/usr/lib/binfmt.d/lox-exe.conf -> lox-run) is the only one.
