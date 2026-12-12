@@ -145,8 +145,7 @@ Check [ProtonDB](https://www.protondb.com) and [WineHQ AppDB](https://appdb.wine
    `ghcr.io/<you>/lox:latest` and `ghcr.io/<you>/lox-nvidia:latest`.
 3. The packages inherit the repo's visibility (public here). For a private repo, set **Packages → lox →
    Package settings → visibility** to Public, or `bootc switch` on other machines can't pull it.
-4. Run *Build disk images* manually (Actions tab → *Run workflow*, pick the variant). It produces a
-   `qcow2` disk and an installer ISO as job artifacts (kept 7 days).
+4. Run *Build installer ISO* by hand when you want a new ISO (see "The installer ISO").
 
 #### Image signing (recommended before anyone else uses it)
 
@@ -169,29 +168,20 @@ A VM tests **integration**: double-click, binfmt, prefixes, dependency installs.
 test gaming performance: Hyper-V and VirtualBox have no real Vulkan GPU, so DXVK titles will be
 slow or fail. Test those on real hardware (see *Test on real hardware* below).
 
-### Getting Lox into a VM: install Bazzite, then switch
+### The installer ISO
 
-Lox doesn't have its own installer ISO yet (see PROJECT_LOG). Lox is built on Bazzite, so the reliable route is:
+1. GitHub → **Actions → Build installer ISO → Run workflow**, pick `lox` (AMD/Intel) or `lox-nvidia`
+   (GTX 16 / RTX 20 or newer). It takes about 30 minutes.
+2. Download the artifact from the finished run (kept for 14 days) and unzip it. Check the ISO against the
+   `-CHECKSUM` file.
+3. VM: attach the ISO as below. Real PC: write it to a USB stick (8 GB is too small, use 16 GB) with Fedora Media
+   Writer, Rufus (DD mode) or Ventoy, and boot from it.
 
-1. Download the **official Bazzite ISO** from [bazzite.gg](https://bazzite.gg): Desktop, KDE Plasma, AMD/Intel
-   graphics (no NVIDIA in a VM).
-2. Create the VM (Hyper-V or VirtualBox, below) and install Bazzite from that ISO.
-3. After the first restart, **don't log in to the desktop yet.** At the login screen, open a text console with
-   **Ctrl+Alt+F3** (VirtualBox: **Right Ctrl+F3**), log in there, and run:
+The ISO starts a live Lox desktop; **Install Lox** opens the installer. It warns about BitLocker, another Linux on the
+disk, little memory, or an NVIDIA card that needs the other edition. With Secure Boot on, the first start shows a blue
+screen: Enroll MOK → Continue → Yes → password `universalblue`.
 
-   ```bash
-   sudo bootc switch ghcr.io/joshymicmac/lox:latest
-   sudo systemctl reboot
-   ```
-
-   Why before the first desktop login: some Lox defaults (no Steam autostart, the taskbar Task Manager entry)
-   only apply to desktop profiles that are created on Lox. Already logged in? Switch from Konsole instead, then
-   test with a new user (System Settings → Users).
-4. After the reboot, `bootc status` shows `ghcr.io/joshymicmac/lox:latest`. From now on updates and rollback
-   work as on any Lox install. To go back: `sudo bootc switch ghcr.io/ublue-os/bazzite:stable`.
-
-The VM settings below work for the Bazzite ISO. The qcow2 disk from *Build disk images* is an alternative
-(see "Using the qcow2").
+Already on Bazzite? `sudo bootc switch ghcr.io/joshymicmac/lox:latest` and restart also works.
 
 ### Hyper-V
 1. Enable Hyper-V (`optionalfeatures` → Hyper-V) and reboot.
@@ -204,14 +194,6 @@ The VM settings below work for the Bazzite ISO. The qcow2 disk from *Build disk 
 1. New VM, type *Linux / Fedora (64-bit)*, 8 GB RAM, 4 CPUs, 64 GB disk.
 2. System → **Enable EFI**. Display → VMSVGA, 128 MB video memory (3D acceleration off for now).
 3. Attach the ISO, boot, install.
-
-### Using the qcow2 instead of installing
-Convert it with QEMU's `qemu-img` (installable on Windows):
-
-```powershell
-qemu-img convert -O vhdx disk.qcow2 lox.vhdx   # Hyper-V Gen 2 (Secure Boot off)
-qemu-img convert -O vdi  disk.qcow2 lox.vdi    # VirtualBox (Enable EFI)
-```
 
 ### Test checklist (in the VM)
 
@@ -269,8 +251,9 @@ src/lox-mouse/              Windows pointer acceleration service (C) + golden te
 src/lox-taskbarmenu/        taskbar right-click menu with Task Manager (C++ Plasma plugin)
 tools/winmouse/             Windows measurement scripts, data and reference model
 tests/                      Lox Updater backend tests (run in CI)
-disk_config/                bootc-image-builder configs (qcow2, ISO)
-.github/workflows/          image build (daily) + disk/ISO build (manual)
+installer/                  live/installer image for the ISO (adapted from Bazzite)
+disk_config/                bootc-image-builder config (qcow2, currently not working)
+.github/workflows/          image build (daily) + installer ISO (manual)
 Justfile                    local build helpers (from the ublue template)
 PROJECT_LOG.md              progress, decisions, open problems
 ```

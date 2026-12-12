@@ -24,14 +24,28 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 - Lox Updater: GE releases now ship `-x86_64` and plain archives; it picked the plain one and offered an installed
   version as new. Portable apps show the .exe's name and icon. The System tab shows the build date.
 
+### Installer ISO
+- `installer/` + `.github/workflows/build-iso.yml`: live Lox desktop + Anaconda web UI, made with titanoboa like
+  Bazzite's ISO. Editions lox / lox-nvidia. First build worked (31 min, 7.6 GB). Installed from it in a new VM
+  ("Lox ISO Test"): live desktop, welcome dialog, all installer pages, separate /boot, flatpak apps, first login OK.
+- Found by that install, fixed:
+  - $HOME is /home/NAME there, a link to /var/home/NAME: an .exe started from inside its own prefix got a new
+    prefix, and Lox Updater would not see a running Proton. Both now compare real paths.
+  - Images had no version label (lost in `ostree-rechunk`), so bootupd's `bootloader-update.service` failed on every
+    install (`.bootc-aleph.json` version null). The Justfile now passes the labels on. Systems installed before
+    this keep the failed unit.
+  - Bazzite logo on the loading screen between login and desktop, and in the fedora-logo/bazzite-logo image files.
+  - `__pycache__` was committed and shipped in the image.
+- Logo is now just the L (owner's choice). Privacy: rpm-ostree-countme masked, Homebrew analytics off. Lox's own code
+  contacts only GitHub (GE-Proton releases) and ghcr.io.
+
 ### Open
 - KDE asks "Would you like to launch this file?" on every .exe double-click (KIO OpenUrlJob treats it as a binary).
   Setting: kiorc `[Executable scripts] behaviourOnLaunch`. It also covers scripts and Linux programs: owner's decision.
 - Unexplained corruption in this VM: 4 overwritten bytes in a 25 MB download (twice, different hashes), and two bootc
   processes crashing at the same instruction, which made uupd report "System Update failed" once. Reruns were fine, and
   12 downloads + a 3 GB write/read were clean. Suspects: VirtualBox on top of the Windows hypervisor, or the host.
-- `bootloader-update` and `ublue-os-media-automount` fail at boot here: odd install record and no fstab
-  (`bootc install to-disk`). Check both on a normal install.
+- `ublue-os-media-automount` failed only in the shortcut VM (no fstab); fine on a normal install.
 - Not tested: password prompts for system update/rollback/edition switch, uninstallers with a window, MSI uninstall.
 
 ---

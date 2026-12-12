@@ -209,6 +209,17 @@ check(not pfx.exists() and not (icons / "abc.png").exists()
       and (b.apps_dir() / "lox-other-thing.desktop").exists(),
       "remove_app deletes prefix, its menu entries and icons, nothing else")
 
+# --- /home is a link to /var/home on installed systems -------------------------------
+if os.name != "nt":
+    (TMP / "link").symlink_to(TMP / "home")
+    real = str((b.steam_compat() / "GE-Proton11-16-x86_64").resolve())
+    os.environ["LOX_TEST_HOME"] = str(TMP / "link")
+    orig_running, b._running_paths = b._running_paths, lambda: [real + "/files/bin/wineserver"]
+    check({x.name: x for x in b.installed_protons()}["GE-Proton11-16-x86_64"].running,
+          "a running Proton is recognised through the /home link")
+    b._running_paths = orig_running
+    os.environ["LOX_TEST_HOME"] = str(TMP / "home")
+
 # --- portable apps, release file names, version text ---------------------------------
 port = b.prefixes_dir() / "dolphin-05980c38" / ".lox"
 port.mkdir(parents=True)

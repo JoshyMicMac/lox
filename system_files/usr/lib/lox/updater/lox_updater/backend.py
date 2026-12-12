@@ -33,7 +33,9 @@ def home() -> Path:
 
 def data_home() -> Path:
     env = os.environ.get("XDG_DATA_HOME")
-    return Path(env) if env and not os.environ.get("LOX_TEST_HOME") else home() / ".local/share"
+    path = Path(env) if env and not os.environ.get("LOX_TEST_HOME") else home() / ".local/share"
+    # /home is a link to /var/home; running programs report the real path.
+    return path.resolve()
 
 
 def config_home() -> Path:
@@ -179,7 +181,7 @@ def installed_protons() -> list[ProtonBuild]:
     running = _running_paths()
     for b in builds:
         for value, who in pins:
-            if value in (b.name, str(b.path)) or value.rstrip("/") == str(b.path):
+            if value == b.name or (value.startswith("/") and Path(value).resolve() == b.path):
                 b.pinned_by.append(who)
         b.running = any(str(b.path) + "/" in r for r in running)
     return builds
@@ -686,7 +688,7 @@ def uninstall_command(app: WinApp, program: dict) -> list[str]:
 def remove_app(app: WinApp) -> None:
     """Delete the whole prefix plus its menu entries, icons and log."""
     for icon in [m[2] for m in app.menu] + [app.program_icon]:
-        if icon and Path(icon).is_file() and Path(icon).parent == data_home() / "lox" / "icons":
+        if icon and Path(icon).is_file() and Path(icon).resolve().parent == data_home() / "lox" / "icons":
             Path(icon).unlink(missing_ok=True)
     for _name, desktop, _icon in app.menu:
         desktop.unlink(missing_ok=True)

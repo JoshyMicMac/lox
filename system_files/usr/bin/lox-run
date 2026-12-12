@@ -63,6 +63,10 @@ load_config() {
     LOX_WINE_DXVK="${LOX_WINE_DXVK:-1}"
     LOX_HOME="${LOX_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/lox}"
     LOX_PREFIXES="${LOX_PREFIXES:-$LOX_HOME/prefixes}"
+    # $HOME is usually /home/NAME, a link to /var/home/NAME. Programs are looked up by
+    # their real path, so the prefix folder must be the real one too.
+    LOX_HOME=$(realpath -m -- "$LOX_HOME")
+    LOX_PREFIXES=$(realpath -m -- "$LOX_PREFIXES")
 }
 
 # ------------------------------------------------------------- utilities ----

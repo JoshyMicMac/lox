@@ -53,6 +53,12 @@ for name in distributor-logo-steamdeck distributor-logo distributor-logo-white b
     f=/usr/share/icons/hicolor/scalable/places/${name}.svg
     [[ -e $f ]] && cp -f /usr/share/pixmaps/lox-logo.svg "$f"
 done
+for f in /usr/share/pixmaps/fedora-logo-sprite.svg /usr/share/pixmaps/fedora_whitelogo.svg /usr/share/ublue-os/bazzite/logo.svg; do
+    [[ -e $f ]] && cp -f /usr/share/pixmaps/lox-logo.svg "$f"
+done
+# Loading screen between login and desktop (its theme has its own copy of the logo)
+find /usr/share/plasma/look-and-feel -name bazzite_logo.svgz -print |
+    while read -r f; do gzip -nc /usr/share/pixmaps/lox-logo.svg >"$f"; done
 gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
 
 ### Wallpaper: new users get the Lox wallpaper and Start icon (existing users via the update script)

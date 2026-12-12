@@ -172,6 +172,13 @@ ostree-rechunk $target_image=image_name $tag=default_tag:
     # Use the already-built local image to avoid pulling from a remote registry
     RPM_OSTREE_CHUNKER_IMAGE="localhost/${target_image}:${tag}"
 
+    # Keep the image's description and version: without them every installed system has
+    # no version, and Fedora's bootloader updater fails on it.
+    LABEL_ARGS=()
+    while IFS= read -r label; do
+        LABEL_ARGS+=("--label" "${label}")
+    done < <(podman inspect "${target_image}:${tag}" | jq -r '.[0].Config.Labels // {} | to_entries[] | select(.key | test("^(org.opencontainers.image|io.artifacthub)[.]")) | "\(.key)=\(.value)"')
+
     GRAPHROOT="$(podman info --format '{{ '{{.Store.GraphRoot}}' }}')"
 
     podman run --rm --pull=never --privileged \
@@ -181,6 +188,7 @@ ostree-rechunk $target_image=image_name $tag=default_tag:
       --entrypoint /usr/bin/rpm-ostree \
       "${RPM_OSTREE_CHUNKER_IMAGE}" \
       compose build-chunked-oci \
+      "${LABEL_ARGS[@]}" \
       --max-layers 127 \
       --format-version=2 \
       --bootc \
