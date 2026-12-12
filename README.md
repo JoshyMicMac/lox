@@ -1,259 +1,87 @@
 # Lox
 
-> Placeholder name. To rename, change `IMAGE_NAME` in `image-template.env`, the matrix in
-> `.github/workflows/build.yml`, and the `lox` strings under `system_files/`.
+Lox is a KDE Plasma Linux desktop set up to run Windows programs. Opening an `.exe` or `.msi` runs it through
+Proton, without setting up Wine first.
 
-A KDE Plasma desktop where Windows `.exe` files behave like native programs:
+It is [Bazzite](https://bazzite.gg) with extra software and different defaults, not a distribution written from
+scratch. The kernel, drivers, KDE and most packages come from Bazzite and Fedora. Lox is not affiliated with either.
 
-- **Double-click** an `.exe` or `.msi` in Dolphin and it runs.
-- **`./app.exe`** in a terminal runs it (kernel `binfmt_misc`; the file needs `chmod +x` like any program).
-- Each app automatically gets **its own Wine prefix**, with DXVK + VKD3D-Proton, and needed
-  runtimes (Visual C++, d3dx9, PhysX) installed on first launch.
-- Installed apps show up in the **app menu and KRunner**, and in **Lox Updater → Apps** (uninstall like Windows).
-- Feels like Windows: **the exact Windows mouse acceleration curve**, Ctrl+Shift+Esc and a taskbar right-click
-  **Task Manager** entry, Num Lock on, sharp text on fractional scaling.
-- **Lox Updater**: Proton/Wine versions, graphics-driver advice (AMD/Intel vs NVIDIA edition), system update and rollback.
+## Status
 
-Lox is a **thin layer on top of [Bazzite](https://bazzite.gg)**, which is built on Fedora Atomic KDE (Kinoite) by
-[Universal Blue](https://universal-blue.org). This repo started from
-[`ublue-os/image-template`](https://github.com/ublue-os/image-template).
+Early and experimental, maintained by one person.
 
----
+- Tested in VirtualBox only: installing from the ISO, updating, and installing, running and removing a few Windows
+  programs.
+- Not tested yet: real PCs, gaming performance, the NVIDIA edition, laptops with two GPUs, Secure Boot and dual boot.
+- The images are not signed.
+- The base system is pinned to the Bazzite build of 2026-12-10. Until that changes, updates only bring changes to Lox
+  itself, **not new kernels, drivers or Fedora security fixes**.
 
-## Architecture
+## What Lox adds to Bazzite
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│ Lox layer (this repo)                                                │
-│   lox-run wrapper · binfmt rule · MIME defaults · Dolphin menu      │
-│   lox-menu-sync · Lox Updater · lox-mouse · taskbar menu plugin     │
-│   KDE defaults · + Fedora wine, icoutils, python3-pyqt6              │
-├──────────────────────────────────────────────────────────────────────┤
-│ Bazzite :stable, pinned  (bazzite / bazzite-nvidia-open)             │
-│   gaming kernel, Mesa, NVIDIA drivers, Steam, gamescope, MangoHud,   │
-│   umu-launcher, winetricks, hybrid-GPU support, Wi-Fi/Bluetooth      │
-├──────────────────────────────────────────────────────────────────────┤
-│ Fedora Atomic KDE (Kinoite) via ublue-os/kinoite-main                │
-└──────────────────────────────────────────────────────────────────────┘
-```
+- **Windows programs:** `.exe` and `.msi` files open from the file manager or the terminal. Each program gets its own
+  Wine prefix (a separate Windows environment), and installed programs appear in the app menu.
+- **Common runtimes:** Visual C++, d3dx9 and PhysX are installed when a program needs them.
+- **Sandbox:** Windows programs can see their own files and your user folders (Desktop, Documents, Downloads, Music,
+  Pictures, Videos), not the rest of your home folder. They do have network access. It can be turned off per program.
+- **Lox Updater:** updates or rolls back the system, manages Proton versions, uninstalls Windows programs.
+- **Mouse acceleration:** modelled on measurements of Windows 11's default setting. Not tried on a real PC yet.
+- **Desktop defaults:** Task Manager in the taskbar's right-click menu and on Ctrl+Shift+Esc, and Num Lock on at login.
 
-**Why Bazzite as the base, and not plain Kinoite?** Most of the "extras" (gaming kernel, drivers,
-NVIDIA and hybrid graphics, Steam/gamescope, controller support, umu-launcher, winetricks) are
-already maintained there. Building on it keeps this repo small, which is the whole point. To use
-plain Kinoite instead, set `base_image` to `ghcr.io/ublue-os/kinoite-main:latest` and install
-`umu-launcher` + `winetricks` in `build_files/build.sh`.
+Removed from Bazzite: Lutris (still in the app store), Bazzite Portal, Bazzite Updater, Steam starting at login, and
+the Fedora and Homebrew usage counters. Steam is still included.
 
-### How an `.exe` gets run
+## What doesn't work
 
-```
-./setup.exe ──(binfmt_misc: MZ header)──┐
-Dolphin double-click ──(MIME default)───┼──► /usr/bin/lox-run ──► umu-run + GE-Proton (default)
-Dolphin right-click → "Windows app" ────┘          │           └─► wine (fallback runner)
-                                                    ├─ picks prefix ~/.local/share/lox/prefixes/<key>
-                                                    ├─ scans imports → winetricks vcrun2022/d3dx9/…
-                                                    └─ logs to ~/.local/share/lox/logs/<key>.log
-```
+- Games whose anti-cheat doesn't support Linux, such as Valorant.
+- Windows drivers, including those for printers, VPNs and USB devices.
+- Recent versions of Adobe Creative Cloud and Microsoft Office.
 
-| Piece | File |
-| --- | --- |
-| Wrapper (prefix picking, dependencies, runners) | `system_files/usr/bin/lox-run` |
-| Shell execution of `.exe` | `system_files/usr/lib/binfmt.d/lox-exe.conf` (Fedora's `wine.conf` is masked in `build.sh`) |
-| Double-click association | `system_files/usr/share/applications/lox-run.desktop` + `/etc/xdg/mimeapps.list` merge in `build.sh` |
-| Right-click menu | `system_files/usr/share/kio/servicemenus/lox-exe.desktop` |
-| Kickoff/KRunner entries for installed apps | `system_files/usr/libexec/lox/lox-menu-sync` (turns the prefix's Start Menu `.lnk` files into `.desktop` files) |
-| Defaults | `system_files/usr/share/lox/lox.conf` |
-| Real `.exe` icons as thumbnails | `icoutils` + KDE's `windowsexethumbnail` plugin |
-| Lox Updater (Proton versions, drivers, system update/rollback) | `system_files/usr/lib/lox/updater/`, menu entry "Lox Updater" |
-| Windows mouse acceleration | `src/lox-mouse/` (service), `tools/winmouse/` (measurements + reference model) |
-| Taskbar right-click → Task Manager | `src/lox-taskbarmenu/` (Plasma plugin, built against the image's Plasma) |
-| KDE defaults (shortcuts, Num Lock, text, mouse) | `build_files/kde-defaults.sh` (merged into `/etc/xdg`) |
-| Sandbox | `sandbox_cmd` in `lox-run` (bubblewrap) |
+Other programs may fail too. [ProtonDB](https://www.protondb.com) and [WineHQ AppDB](https://appdb.winehq.org) list
+what works for others.
 
-**Prefix keys.** Installers (`*setup*.exe`, `*install*.exe`, `.msi`) are keyed by product name, so
-`SomeApp-Setup-2.1.exe` and `SomeApp-Setup-2.2.exe` share the prefix `someapp`. Anything run from
-inside a prefix (the installed app) reuses that prefix. Portable apps get `name-<hash of folder>`.
+## Install
 
-**Runners.** `proton` (default) = latest GE-Proton downloaded and updated by `umu-launcher`; DXVK and
-VKD3D-Proton are included. `wine` = Fedora's system Wine with DXVK/VKD3D-Proton added through
-winetricks. Neither is compiled here.
+There are two editions: `lox` for AMD and Intel graphics, and `lox-nvidia` for NVIDIA GTX 16 / RTX 20 or newer.
 
-**Dependencies.** On first launch `lox-run` scans the `.exe` and the DLLs next to it for imports
-(`vcruntime140.dll`, `msvcp140.dll`, `d3dx9_*.dll`, `PhysXLoader.dll`, …) and installs the matching
-winetricks verb once per prefix. You can also add verbs yourself with `LOX_EXTRA_DEPS` in the
-app's settings, or use right-click → *Install Visual C++ runtime* / *Install components*.
+Installing can erase the disk you choose. Back up first.
 
-### Per-app and global settings
+**From the ISO**
 
-- Right-click an `.exe` → **Windows app (Lox) → App settings…** opens `<prefix>/.lox/app.conf`.
-- User defaults: `~/.config/lox/lox.conf`. Admin defaults: `/etc/lox/lox.conf`.
-- `lox-run --help` lists every option.
+1. Open [Build installer ISO](https://github.com/JoshyMicMac/lox/actions/workflows/build-iso.yml), pick the latest
+   successful run and download the artifact for your edition. You need to be signed in to GitHub, and files are
+   deleted after 14 days.
+2. Unzip it and check the ISO against the `-CHECKSUM` file.
+3. Write it to a USB stick of 16 GB or more, for example with Fedora Media Writer, and start the PC from it.
+4. Open **Install Lox** on the desktop.
 
-### Windows mouse acceleration (`lox-mouse`)
+With Secure Boot on, the first start should show a blue screen. Choose Enroll MOK → Continue → Yes and enter
+`universalblue`.
 
-The mouse moves exactly like Windows 10/11 with "Enhance pointer precision" on (default settings).
-The algorithm was measured on a real Windows 11 PC (`tools/winmouse/`). The resulting model reproduces all
-122 recorded runs pixel for pixel, and the C implementation matches that model on 26,400 test reports
-(the test runs in every image build).
-
-- `lox-mouse.service` (root) grabs each physical mouse, applies the Windows curve, and sends the result
-  through a virtual mouse "Lox Windows Pointer" that KDE keeps at flat 1:1.
-- While a fullscreen window is focused (games), motion is raw 1:1, like Windows games using raw input
-  (KWin script `lox-mouse-raw`). Manual switch: `/usr/libexec/lox/lox-mouse ctl raw|windows|status`.
-- Turn it off and go back to KDE's own acceleration: `sudo systemctl disable --now lox-mouse`.
-
-### Sandbox (on by default)
-
-Every Windows program runs in bubblewrap (`LOX_SANDBOX=1`; turn it off per app in App settings with
-`LOX_SANDBOX=0`, or globally in `~/.config/lox/lox.conf`). Inside, the home folder is empty except for the app's prefix, the
-program's own folder, your user folders (Desktop, Documents, Downloads, Music, Pictures, Videos), Proton and
-fonts. SSH keys, browser profiles and other apps' data are invisible. The session D-Bus is hidden too, because a
-program could otherwise ask systemd to run commands outside the sandbox. Display and sound still work, and so does
-the network. Limit: X11 (XWayland) apps can still see other X11 windows. Extra folders: `LOX_SANDBOX_ALLOW`.
-
-### Updates and rollback
-
-> **Currently frozen:** both base images are pinned by digest to the Bazzite build of 2026-12-10, so
-> kernel, driver, Mesa and KDE updates are **off** until the pin is removed in `build.yml`.
-
-- `.github/workflows/build.yml` rebuilds both images **daily**. Normally the base is Bazzite `:stable`, so
-  kernel, Mesa, KDE, driver and security updates arrive with no commits here. While the base is pinned (see
-  above), the daily builds only carry Lox's own changes.
-- Installed systems update atomically (Lox Updater → System, Bazzite's updater, or `sudo bootc upgrade`) and can
-  **roll back** with Lox Updater, `sudo bootc rollback`, or by picking the previous entry in the boot menu.
-- GE-Proton updates itself through umu-launcher, independently of the image. Lox Updater cleans up the old
-  versions umu leaves behind.
-
-## Known limits (by design, not bugs)
-
-These don't work under Wine/Proton, and Lox doesn't try to fix them:
-
-- Games with **kernel-level anti-cheat** (Valorant/Vanguard, FACEIT, some EAC/BattlEye titles whose developers did not enable Linux support).
-- **Windows drivers** (printer/scanner/VPN/USB device drivers, kernel modules).
-- Heavy commercial suites such as recent **Adobe Creative Cloud** and **Microsoft Office 365**.
-- Apps needing real **.NET Framework** may need `LOX_DOTNET=1` in their settings (slow first install).
-
-Check [ProtonDB](https://www.protondb.com) and [WineHQ AppDB](https://appdb.winehq.org) for a specific app.
-
----
-
-## Building
-
-### In GitHub Actions (the normal way)
-
-1. Push this repo to GitHub (default branch `main`). Set `REPO_ORGANIZATION` in `image-template.env` to your username.
-2. *Build container image* runs on every push and daily, and pushes
-   `ghcr.io/<you>/lox:latest` and `ghcr.io/<you>/lox-nvidia:latest`.
-3. The packages inherit the repo's visibility (public here). For a private repo, set **Packages → lox →
-   Package settings → visibility** to Public, or `bootc switch` on other machines can't pull it.
-4. Run *Build installer ISO* by hand when you want a new ISO (see "The installer ISO").
-
-#### Image signing (recommended before anyone else uses it)
-
-Signing is skipped until a `SIGNING_SECRET` secret exists. To turn it on, follow the
-[template's signing steps](https://github.com/ublue-os/image-template#container-signing):
-`cosign generate-key-pair`, add `cosign.key` as the repo secret `SIGNING_SECRET`, and commit
-`cosign.pub`. **Never commit `cosign.key`** (it is in `.gitignore`).
-
-### Locally (Linux machine or VM with podman + just)
+**From an existing Bazzite install**
 
 ```bash
-just build                 # container image -> localhost/lox:latest
-just build-qcow2           # bootable qcow2 in ./output
-just build-iso             # installer ISO in ./output
+sudo bootc switch ghcr.io/joshymicmac/lox:latest     # or lox-nvidia:latest
 ```
 
-## Testing in a VM from Windows 11
+Restart afterwards. To go back: `sudo bootc switch ghcr.io/ublue-os/bazzite:stable` (or the Bazzite image you used).
 
-A VM tests **integration**: double-click, binfmt, prefixes, dependency installs. It does **not**
-test gaming performance: Hyper-V and VirtualBox have no real Vulkan GPU, so DXVK titles will be
-slow or fail. Test those on real hardware (see *Test on real hardware* below).
+## Use
 
-### The installer ISO
+- **Program settings:** right-click an `.exe` → Windows app (Lox) → App settings.
+- **All options:** `lox-run --help`
+- **Logs:** `~/.local/share/lox/logs/`
+- **Undo an update:** Lox Updater → System, or pick the previous entry in the boot menu.
 
-1. GitHub → **Actions → Build installer ISO → Run workflow**, pick `lox` (AMD/Intel) or `lox-nvidia`
-   (GTX 16 / RTX 20 or newer). It takes about 30 minutes.
-2. Download the artifact from the finished run (kept for 14 days) and unzip it. Check the ISO against the
-   `-CHECKSUM` file.
-3. VM: attach the ISO as below. Real PC: write it to a USB stick (8 GB is too small, use 16 GB) with Fedora Media
-   Writer, Rufus (DD mode) or Ventoy, and boot from it.
+The first Windows program you open downloads about 1 GB (Proton and its runtime), so it takes a while to start.
 
-The ISO starts a live Lox desktop; **Install Lox** opens the installer. It warns about BitLocker, another Linux on the
-disk, little memory, or an NVIDIA card that needs the other edition. With Secure Boot on, the first start shows a blue
-screen: Enroll MOK → Continue → Yes → password `universalblue`.
+Report problems in [Issues](https://github.com/JoshyMicMac/lox/issues) and include the program's log.
 
-Already on Bazzite? `sudo bootc switch ghcr.io/joshymicmac/lox:latest` and restart also works.
+## More
 
-### Hyper-V
-1. Enable Hyper-V (`optionalfeatures` → Hyper-V) and reboot.
-2. Hyper-V Manager → New VM → **Generation 2**, 8 GB RAM (no dynamic memory), 64 GB disk, Default Switch.
-3. VM Settings → Security → **turn off Secure Boot** (or choose the *Microsoft UEFI Certificate Authority* template).
-4. Give it 4 virtual CPUs, attach the ISO as DVD, boot, install.
-5. Hyper-V's default console is small and laggy. Install, then use *Enhanced session* or connect via RDP/SSH.
+- [docs/development.md](docs/development.md): how it works, building, testing
+- [PROJECT_LOG.md](PROJECT_LOG.md): what was changed and tested, and known problems
 
-### VirtualBox
-1. New VM, type *Linux / Fedora (64-bit)*, 8 GB RAM, 4 CPUs, 64 GB disk.
-2. System → **Enable EFI**. Display → VMSVGA, 128 MB video memory (3D acceleration off for now).
-3. Attach the ISO, boot, install.
-
-### Test checklist (in the VM)
-
-The first Proton launch downloads the Steam Runtime and GE-Proton (about 1 GB), so the VM needs internet
-and the first start is slow. When something fails, the log is `~/.local/share/lox/logs/<app>.log`.
-
-```bash
-cat /proc/sys/fs/binfmt_misc/lox-exe              # "enabled" + interpreter /usr/bin/lox-run
-xdg-mime query default application/x-msdownload   # lox-run.desktop
-systemctl status lox-mouse                        # active (in a VM it finds no relative mouse: expected)
-cat /usr/share/lox/image-info                     # base image (pinned digest)
-```
-
-**Windows apps**
-1. Download a small installer (7-Zip or Notepad++) and double-click it in Dolphin. It should install, and a
-   notification "Added to the app menu" should appear. Then find it in Kickoff and KRunner and start it from there.
-2. In a terminal: `chmod +x app.exe && ./app.exe`.
-3. An app that needs the VC++ runtime (the Dolphin emulator's Windows build): the first launch shows
-   "Installing vcrun2022".
-4. Dolphin shows the program's own icon as the thumbnail.
-5. Right-click an `.exe` → *Windows app (Lox)*: try *Run in sandbox*. The app should work and see Documents/Downloads.
-   From a Wine command prompt (`lox-run --sandbox -- …/cmd.exe`, or `wine cmd`), `dir Z:\home\<you>\.ssh` should fail.
-
-**Lox Updater** (menu → Lox Updater)
-6. *Apps*: the installed app is listed by its real name. *Uninstall…* runs its uninstaller and the menu entry goes away.
-7. *Proton & Wine*: *Check for updates*, then try *Install another version…* with an older GE-Proton, then *Clean up*.
-8. *Graphics drivers*: shows the VM's virtual GPU and says it's a virtual machine.
-9. *System*: shows the edition and the "base is frozen" note. *Check for and install updates* asks for your password.
-
-**Desktop**
-10. Right-click an empty part of the taskbar: **Task Manager** is at the top and opens System Monitor.
-    Ctrl+Shift+Esc opens it too.
-11. Num Lock is on after login. With 125% scaling, text in a Windows app is sharp and correctly sized.
-
-**Mouse (real hardware only):** Hyper-V/VirtualBox mice are absolute tablets, so `lox-mouse` ignores them. On a
-real PC: System Settings → Mouse lists "Lox Windows Pointer", the pointer feels like Windows, and in a fullscreen
-game `/usr/libexec/lox/lox-mouse ctl status` says `raw`.
-
-### Test on real hardware without reinstalling
-On any existing Bazzite/Bluefin/Aurora install you can switch to Lox, and back, atomically:
-
-```bash
-sudo bootc switch ghcr.io/<you>/lox:latest          # or lox-nvidia
-sudo bootc switch ghcr.io/ublue-os/bazzite:stable   # go back
-```
-
-## Repo layout
-
-```
-Containerfile               build stages (lox-mouse, Plasma plugin) + base image + runs build.sh
-build_files/build.sh        packages, binfmt mask, MIME merge, services, plugin install
-build_files/kde-defaults.sh Windows-like KDE defaults (kwriteconfig6 into /etc/xdg)
-system_files/               copied 1:1 into / of the image (lox-run, Lox Updater, services, menus)
-src/lox-mouse/              Windows pointer acceleration service (C) + golden test
-src/lox-taskbarmenu/        taskbar right-click menu with Task Manager (C++ Plasma plugin)
-tools/winmouse/             Windows measurement scripts, data and reference model
-tests/                      Lox Updater backend tests (run in CI)
-installer/                  live/installer image for the ISO (adapted from Bazzite)
-disk_config/                bootc-image-builder config (qcow2, currently not working)
-.github/workflows/          image build (daily) + installer ISO (manual)
-Justfile                    local build helpers (from the ublue template)
-PROJECT_LOG.md              progress, decisions, open problems
-```
+Built on [Bazzite](https://bazzite.gg), [Universal Blue](https://universal-blue.org),
+[Fedora](https://fedoraproject.org), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) and
+[GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom). Licensed under [Apache 2.0](LICENSE).
