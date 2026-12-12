@@ -1,4 +1,4 @@
-// Runs once per user: take the removed Bazzite Portal off the taskbar.
+// Runs once per user: take the removed apps (Bazzite Portal, Lutris) off the taskbar.
 var loxPanels = panels();
 for (var i = 0; i < loxPanels.length; ++i) {
     var loxWidgets = loxPanels[i].widgets();
@@ -8,7 +8,7 @@ for (var i = 0; i < loxPanels.length; ++i) {
             continue;
         w.currentConfigGroup = ["General"];
         var before = String(w.readConfig("launchers", "")).split(",");
-        var after = before.filter(function (l) { return l.indexOf("io.github.ublue_os.yafti_gtk") === -1; });
+        var after = before.filter(function (l) { return l.indexOf("io.github.ublue_os.yafti_gtk") === -1 && l.indexOf("net.lutris.Lutris") === -1; });
         if (after.length !== before.length) {
             w.writeConfig("launchers", after);
             w.reloadConfig();

@@ -40,10 +40,12 @@ Newest entries first. Each session: what changed, what was decided, and what is 
   contacts only GitHub (GE-Proton releases) and ghcr.io.
 
 ### Bazzite apps removed
-- `build_files/remove-bazzite-apps.sh`: Bazzite Portal (+ its search plugin, which offered to switch to Bazzite's
+- `build_files/remove-apps.sh`: Bazzite Portal (+ its search plugin, which offered to switch to Bazzite's
   testing track), Bazzite Updater, the Documentation and Discourse menu entries, the Portal's taskbar pin, and
-  Bazzite's terminal tips (now `/usr/share/lox/tips.md`). `updates/lox-unpin-portal.js` unpins it for existing users.
+  Bazzite's terminal tips (now `/usr/share/lox/tips.md`). `updates/lox-unpin-removed.js` unpins it for existing users.
   Tested in the VM. What the Portal installed is still there as `ujust` commands.
+- Lutris removed too (owner's choice, Steam stays): .exe files don't need it. Bazzite's Bazaar blocklist hid Lutris in
+  the app store; that entry is removed so it can still be installed.
 - Lox Updater: uninstalls MSI packages (REG_EXPAND_SZ command, `/x` instead of `/I`) and says whether an update was
   found. System update through the GUI password prompt tested in the VM.
 - The "Lox ISO Test" VM froze once: VirtualBoxVM.exe itself crashed on the host (access violation in

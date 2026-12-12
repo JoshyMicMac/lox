@@ -36,8 +36,8 @@ rm -f \
     /etc/skel/.config/autostart/bazzite-portal.desktop \
     /etc/xdg/autostart/bazzite-announcement.desktop
 
-### Bazzite Portal, Bazzite Updater and other Bazzite-named apps
-/ctx/remove-bazzite-apps.sh
+### Remove Lutris, Bazzite Portal, Bazzite Updater and other Bazzite-named apps
+/ctx/remove-apps.sh
 
 ### Taskbar right-click menu with "Task Manager" (plugin built in the Containerfile)
 # New panels use it instead of Plasma's standard panel menu (same entries + Task Manager).
