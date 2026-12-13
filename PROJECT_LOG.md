@@ -51,6 +51,16 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 - The "Lox ISO Test" VM froze once: VirtualBoxVM.exe itself crashed on the host (access violation in
   VCRUNTIME140.dll). Not a Lox problem; both VMs now use the host I/O cache.
 
+### Final check of the ISO (image `5548ec9`, AMD/Intel edition, blank disk in "Lox ISO Test")
+- PASS: live desktop, Lox logo and colours in the installer, install, boot without the ISO, login, new logo on the boot
+  splash and login screen, no Bazzite apps or Lutris, 6 flatpak apps, no failed services. `bootloader-update.service` now
+  works (the version label fix). 7-Zip installed from its .exe and opened; an .exe inside a prefix reuses that prefix.
+- The first install attempt failed: "Blob digest mismatch" while unpacking. Not the ISO: its checksum matched 4 times,
+  the failing blob and all 129 others verified twice inside the same VM, and the second attempt with the same ISO
+  worked. Points to the test PC (or VirtualBox) corrupting data now and then. Same pattern earlier: corrupt winetricks
+  download, bootc segfault, VirtualBox crash, Firefox segfault in the live system, unexplained Windows shutdowns.
+- NVIDIA ISO (same commit) built, not tested.
+
 ### Open
 - KDE asks "Would you like to launch this file?" on every .exe double-click (KIO OpenUrlJob treats it as a binary).
   Setting: kiorc `[Executable scripts] behaviourOnLaunch`. It also covers scripts and Linux programs: owner's decision.

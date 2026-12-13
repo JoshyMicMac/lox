@@ -53,7 +53,7 @@ Installing can erase the disk you choose. Back up first.
    deleted after 14 days.
 2. Unzip it and check the ISO against the `-CHECKSUM` file.
 3. Write it to a USB stick of 16 GB or more, for example with Fedora Media Writer, and start the PC from it.
-4. Open **Install Lox** on the desktop.
+4. Choose **Install Lox** in the welcome window, or open **Install to Hard Drive** on the desktop.
 
 With Secure Boot on, the first start should show a blue screen. Choose Enroll MOK → Continue → Yes and enter
 `universalblue`.
