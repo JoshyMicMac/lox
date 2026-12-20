@@ -4,6 +4,33 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 
 ---
 
+## 2026-12-20: Steam Deck edition and Lox Performance
+
+### Done
+- Git history squashed into one commit and force-pushed (owner's request), so no commit mentions Claude. Old history
+  kept locally as `backup/history-before-squash`. GitHub's contributor sidebar still showed @claude right after, from
+  its cache; the closed Dependabot PR #1 still points at an old commit.
+- New edition `lox-deck`, based on `bazzite-deck:stable` pinned to the same 2026-12-07 build as the other bases.
+  `build_files/deck.sh`: logs in to Plasma (Bazzite's `/etc/bazzite/desktop_autologin`), removes the Game Mode
+  sessions and the "Return to Gaming Mode" icon, turns lox-mouse off. Steam keeps starting quietly at login on the
+  Deck, because its desktop configuration is what drives the trackpads and buttons.
+- Lox Performance (`lox-performance`): modes Battery saver / Balanced / Max performance / Custom, per-program
+  settings that switch automatically, battery charge limit, tray icon. Power, GPU, governor and charge limit go
+  through steamos-manager (Deck limits 3-15 W, GPU 200-1600 MHz from Valve's device file). CPU threads, SMT and boost
+  go through Lox's helper `lox-cpu-control` (pkexec, no password for the active user). Bazzite masks PowerStation on
+  Valve hardware, so it isn't used.
+- Lox Updater recognises a Steam Deck (DMI Valve Jupiter/Galileo) and recommends lox-deck; the ISO workflow can build
+  a lox-deck installer.
+
+### Tested (VM, with a stand-in for steamos-manager that has the Deck's limits)
+- PASS: window and tray start, read the limits, apply Balanced at login; a program rule (Max performance while
+  "rpcs3" runs) switched within 3 s and back when it closed; Custom 10 W / 900 MHz / 3 threads and an 80 % charge
+  limit were applied; the thread change really took CPUs offline (VM 0-5 -> 0-2 -> 0-5) without a password when
+  started from the desktop; failures show a notification. 31 backend checks, including the real helper script.
+- Not possible in a VM: the real steamos-manager, SMT and boost (the VM has neither), the Deck build itself
+  (needs the image build), Game Mode really staying away, controls without Steam. Needs testing on a real Deck.
+- Known: the mode buttons can't be reached with Tab.
+
 ## 2026-12-12: Second VM test (double-click, VC++, Lox Updater, lock screen)
 
 ### PASS

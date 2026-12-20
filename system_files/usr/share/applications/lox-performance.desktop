@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lox Performance
+GenericName=Power and performance
+Comment=Battery saver, Max performance, and per-program settings for the power limit, GPU and CPU
+Exec=lox-performance
+Icon=speedometer
+Terminal=false
+Categories=System;Settings;
+Keywords=tdp;power;performance;overdrive;turbo;gpu;cpu;smt;cores;battery;steam deck;emulator;
+TryExec=steamosctl

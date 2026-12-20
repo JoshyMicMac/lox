@@ -1,6 +1,6 @@
 # Development
 
-Lox is a container image built on top of Bazzite (`bazzite` and `bazzite-nvidia-open`). The repo started from
+Lox is a container image built on top of Bazzite (`bazzite`, `bazzite-nvidia-open` and `bazzite-deck`). The repo started from
 [`ublue-os/image-template`](https://github.com/ublue-os/image-template). Changes are kept few so that most maintenance
 stays with Bazzite.
 
@@ -10,6 +10,7 @@ stays with Bazzite.
 Containerfile               build stages (lox-mouse, Plasma plugin) + base image + runs build.sh
 build_files/build.sh        packages, binfmt mask, MIME merge, services, plugin install
 build_files/remove-apps.sh  removes Lutris and the Bazzite-branded apps
+build_files/deck.sh         lox-deck only: desktop instead of Game Mode, no lox-mouse
 build_files/branding.sh     Lox name, logo, wallpaper, boot splash
 build_files/kde-defaults.sh Windows-like KDE defaults (kwriteconfig6 into /etc/xdg)
 system_files/               copied 1:1 into / of the image (lox-run, Lox Updater, services, menus)
@@ -89,6 +90,20 @@ Fullscreen windows get unaccelerated movement (KWin script `lox-mouse-raw`).
 /usr/libexec/lox/lox-mouse ctl status            # or: raw, windows
 sudo systemctl disable --now lox-mouse           # use KDE's own acceleration
 ```
+
+## Lox Performance (Steam Deck)
+
+`lox-performance` is a window plus a tray process (`lox-performance --tray`, started at login). Only the tray changes
+hardware settings: the window saves `~/.config/lox/performance.json`, the tray notices and applies it. Every 3 seconds
+the tray looks at the running programs; if one has its own settings, those apply until it closes.
+
+- Power limit, GPU clock, CPU governor and battery charge limit go through Valve's `steamos-manager` (session D-Bus,
+  via `busctl`). Its device file sets the Deck's limits, so Lox can't exceed them.
+- SMT, active CPU threads and boost are read from sysfs and changed by `/usr/libexec/lox/lox-cpu-control` through
+  pkexec. The polkit action `org.lox.cpu-control` allows this without a password for the person at the computer.
+  Bazzite turns PowerStation off on Valve hardware, so Lox doesn't use it.
+- Menu and autostart entries have `TryExec=steamosctl`, so they only appear on lox-deck.
+- `tests/test_performance_backend.py` fakes steamos-manager and a Deck-like `/sys`, and runs the real helper script.
 
 ## Builds
 

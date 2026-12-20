@@ -12,7 +12,8 @@ Early and experimental, maintained by one person.
 
 - Tested in VirtualBox only: installing from the ISO, updating, and installing, running and removing a few Windows
   programs.
-- Not tested yet: real PCs, gaming performance, the NVIDIA edition, laptops with two GPUs, Secure Boot and dual boot.
+- Not tested yet: real PCs, gaming performance, the NVIDIA and Steam Deck editions, laptops with two GPUs, Secure Boot
+  and dual boot.
 - The images are not signed.
 - The base system is pinned to the Bazzite build of 2026-12-10. Until that changes, updates only bring changes to Lox
   itself, **not new kernels, drivers or Fedora security fixes**.
@@ -26,6 +27,9 @@ Early and experimental, maintained by one person.
   Pictures, Videos), not the rest of your home folder. They do have network access. It can be turned off per program.
 - **Lox Updater:** updates or rolls back the system, manages Proton versions, uninstalls Windows programs.
 - **Mouse acceleration:** modelled on measurements of Windows 11's default setting. Not tried on a real PC yet.
+- **Lox Performance (Steam Deck):** Battery saver, Balanced and Max performance modes, or your own power limit, GPU
+  clock, CPU threads, SMT, boost and governor. Programs such as emulators can get their own settings, which switch on
+  while they run. Stays within Valve's limits (3–15 W, GPU up to 1600 MHz). Also a battery charge limit.
 - **Desktop defaults:** Task Manager in the taskbar's right-click menu and on Ctrl+Shift+Esc, and Num Lock on at login.
 
 Removed from Bazzite: Lutris (still in the app store), Bazzite Portal, Bazzite Updater, Steam starting at login, and
@@ -42,7 +46,9 @@ what works for others.
 
 ## Install
 
-There are two editions: `lox` for AMD and Intel graphics, and `lox-nvidia` for NVIDIA GTX 16 / RTX 20 or newer.
+There are three editions: `lox` for AMD and Intel graphics, `lox-nvidia` for NVIDIA GTX 16 / RTX 20 or newer, and
+`lox-deck` for the Steam Deck (LCD and OLED). The Deck edition starts in the desktop, never in Game Mode. Steam still
+starts quietly at login there, because it makes the trackpads and buttons work as a mouse and keyboard.
 
 Installing can erase the disk you choose. Back up first.
 

@@ -39,6 +39,11 @@ rm -f \
 ### Remove Lutris, Bazzite Portal, Bazzite Updater and other Bazzite-named apps
 /ctx/remove-apps.sh
 
+### Steam Deck edition: desktop only
+if [[ ${IMAGE_NAME:-lox} == lox-deck ]]; then
+    /ctx/deck.sh
+fi
+
 ### Taskbar right-click menu with "Task Manager" (plugin built in the Containerfile)
 # New panels use it instead of Plasma's standard panel menu (same entries + Task Manager).
 if [[ -n "$(find /ctx/plasma -name 'org.kde.lox.taskbarmenu.so' -print -quit)" ]]; then

@@ -420,8 +420,8 @@ class DriversPage(Page):
         self.btn_switch = QPushButton(QIcon.fromTheme("system-software-update"), "")
         self.btn_switch.clicked.connect(self.switch)
         lay.addWidget(card(self.advice, self.details, self.btn_switch))
-        lay.addWidget(note("Lox has two editions: lox (AMD and Intel graphics, plus older NVIDIA) and lox-nvidia "
-                           "(NVIDIA driver built in). Switching downloads the other edition and takes effect after a "
+        lay.addWidget(note("Lox has three editions: lox (AMD and Intel graphics, plus older NVIDIA), lox-nvidia "
+                           "(NVIDIA driver built in) and lox-deck (Steam Deck). Switching downloads the other edition and takes effect after a "
                            "restart. You can switch back the same way, or pick the previous version in the boot menu."))
         lay.addStretch()
         self.target = ""
@@ -439,7 +439,7 @@ class DriversPage(Page):
         self.details.setText("\n\n".join(adv.details))
         self.details.setVisible(bool(adv.details))
         current = status.image_name or "unknown"
-        if adv.recommended_image != current and current in ("lox", "lox-nvidia"):
+        if adv.recommended_image != current and current in b.EDITIONS:
             self.target = adv.recommended_image
             self.btn_switch.setText(f"Switch to {self.target} (needs a restart)")
             self.btn_switch.setVisible(True)

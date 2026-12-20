@@ -459,15 +459,32 @@ def image_status() -> ImageStatus:
     return st
 
 
+EDITIONS = ("lox", "lox-nvidia", "lox-deck")
+
+
+def is_steam_deck(dmi: Path = Path("/sys/devices/virtual/dmi/id")) -> bool:
+    """Steam Deck LCD (Jupiter) or OLED (Galileo)."""
+    try:
+        return ((dmi / "sys_vendor").read_text().strip() == "Valve"
+                and (dmi / "board_name").read_text().strip() in ("Jupiter", "Galileo"))
+    except OSError:
+        return False
+
+
 @dataclass
 class DriverAdvice:
-    recommended_image: str  # "lox" or "lox-nvidia"
+    recommended_image: str  # "lox", "lox-nvidia" or "lox-deck"
     summary: str
     details: list[str]
     hybrid: bool
 
 
-def driver_advice(gpus: list[Gpu], current_image: str) -> DriverAdvice:
+def driver_advice(gpus: list[Gpu], current_image: str, steam_deck: bool | None = None) -> DriverAdvice:
+    if steam_deck is None:
+        steam_deck = is_steam_deck()
+    if steam_deck:
+        return DriverAdvice("lox-deck", "Steam Deck: the lox-deck edition has the Deck's own drivers, fan control, "
+                            "firmware updates and Lox Performance (power modes).", [], False)
     nvidia = [g for g in gpus if g.is_nvidia]
     real = [g for g in gpus if not g.vendor.startswith("Virtual")]
     hybrid = len(real) >= 2
@@ -489,7 +506,7 @@ def driver_advice(gpus: list[Gpu], current_image: str) -> DriverAdvice:
     if not real:
         details.append("Only a virtual GPU was found (this is a virtual machine). Real graphics drivers don't apply.")
         rec = current_image or "lox"
-    if current_image and current_image not in ("lox", "lox-nvidia"):
+    if current_image and current_image not in EDITIONS:
         details.append(f"This PC is running '{current_image}', not a Lox image.")
     return DriverAdvice(rec, summary, details, hybrid)
 

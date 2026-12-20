@@ -127,13 +127,22 @@ fake_gpu("0000:01:00.0", "10de", "2860")           # RTX 40 laptop GPU
 fake_gpu("0000:00:1f.3", "8086", "51c8", cls="0x040300")  # audio, must be ignored
 gpus = b.detect_gpus()
 check(len(gpus) == 2 and gpus[1].is_nvidia and gpus[1].nvidia_open_supported, "GPUs found, RTX recognised")
-adv = b.driver_advice(gpus, "lox")
+adv = b.driver_advice(gpus, "lox", False)
 check(adv.recommended_image == "lox-nvidia" and adv.hybrid, "hybrid RTX laptop -> lox-nvidia + hybrid hint")
-check(b.driver_advice([b.Gpu("x", "10de", "1b80", "nouveau", True)], "lox").recommended_image == "lox",
+check(b.driver_advice([b.Gpu("x", "10de", "1b80", "nouveau", True)], "lox", False).recommended_image == "lox",
       "GTX 1080 (Pascal) -> stay on lox (open driver can't run it)")
-check(b.driver_advice([b.Gpu("x", "1002", "73bf", "amdgpu", True)], "lox-nvidia").recommended_image == "lox",
+check(b.driver_advice([b.Gpu("x", "1002", "73bf", "amdgpu", True)], "lox-nvidia", False).recommended_image == "lox",
       "AMD on lox-nvidia -> recommend lox")
-check("virtual machine" in " ".join(b.driver_advice([b.Gpu("x", "1414", "5353", "hyperv_drm", True)], "lox").details),
+check(b.driver_advice([b.Gpu("x", "1002", "163f", "amdgpu", True)], "lox", True).recommended_image == "lox-deck",
+      "Steam Deck: lox-deck")
+with tempfile.TemporaryDirectory() as _d:
+    _p = Path(_d)
+    (_p / "sys_vendor").write_text("Valve\n")
+    (_p / "board_name").write_text("Galileo\n")
+    check(b.is_steam_deck(_p), "Steam Deck OLED is recognised")
+    (_p / "board_name").write_text("Something\n")
+    check(not b.is_steam_deck(_p), "other Valve hardware is not a Deck")
+check("virtual machine" in " ".join(b.driver_advice([b.Gpu("x", "1414", "5353", "hyperv_drm", True)], "lox", False).details),
       "Hyper-V VM recognised")
 
 # --- image status parsing ------------------------------------------------------------

@@ -1,0 +1,56 @@
+#!/usr/bin/bash
+# Root helper for Lox Performance: SMT, number of active CPU threads, CPU boost.
+# Started through pkexec; the polkit action org.lox.cpu-control lets the person at the
+# computer run it without a password (like Valve's steamos-manager on the Steam Deck).
+#
+#   lox-cpu-control smt on|off
+#   lox-cpu-control threads N      keep CPU threads 0..N-1 online, the rest offline
+#   lox-cpu-control boost on|off
+
+set -euo pipefail
+CPU=${LOX_CPU_SYSFS:-/sys/devices/system/cpu}
+
+usage() {
+    echo "usage: lox-cpu-control smt on|off | threads N | boost on|off" >&2
+    exit 2
+}
+
+onoff() { [[ ${1:-} == on || ${1:-} == off ]] || usage; }
+
+case "${1:-}" in
+smt)
+    onoff "${2:-}"
+    [[ -w $CPU/smt/control ]] || { echo "SMT can't be changed on this computer" >&2; exit 1; }
+    echo "$2" >"$CPU/smt/control"
+    ;;
+threads)
+    if [[ ! ${2:-} =~ ^[0-9]+$ ]] || (($2 < 1)); then usage; fi
+    for d in "$CPU"/cpu[0-9]*; do
+        n=${d##*/cpu}
+        [[ -w $d/online ]] || continue # cpu0 can't be switched off
+        if ((n < $2)); then
+            # With SMT off, the sibling threads stay off: that write fails and is ignored.
+            echo 1 >"$d/online" 2>/dev/null || true
+        else
+            echo 0 >"$d/online"
+        fi
+    done
+    ;;
+boost)
+    onoff "${2:-}"
+    v=0
+    [[ $2 == on ]] && v=1
+    if [[ -w $CPU/cpufreq/boost ]]; then
+        echo "$v" >"$CPU/cpufreq/boost"
+    else
+        found=0
+        for f in "$CPU"/cpufreq/policy*/boost; do
+            [[ -w $f ]] || continue
+            echo "$v" >"$f"
+            found=1
+        done
+        ((found)) || { echo "CPU boost can't be changed on this computer" >&2; exit 1; }
+    fi
+    ;;
+*) usage ;;
+esac

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Lox</vendor>
+  <vendor_url>https://github.com/JoshyMicMac/lox</vendor_url>
+  <action id="org.lox.cpu-control">
+    <description>Change CPU threads, SMT and boost</description>
+    <message>Lox Performance wants to change the CPU settings</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/lox/lox-cpu-control</annotate>
+  </action>
+</policyconfig>

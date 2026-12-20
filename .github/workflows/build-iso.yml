@@ -13,6 +13,7 @@ on:
         options:
           - lox
           - lox-nvidia
+          - lox-deck
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.edition }}

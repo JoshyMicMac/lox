@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lox Performance (taskbar icon)
+Comment=Applies the power mode and per-program settings
+Exec=lox-performance --tray
+Icon=speedometer
+Terminal=false
+NoDisplay=true
+TryExec=steamosctl
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
