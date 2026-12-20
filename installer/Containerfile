@@ -1,0 +1,8 @@
+# Lox live/installer image, turned into an ISO by titanoboa (.github/workflows/build-iso.yml).
+# Adapted from Bazzite's installer/ (Apache-2.0, github.com/ublue-os/bazzite).
+# Build with: --cap-add sys_admin --security-opt label=disable
+ARG LIVE_IMAGE="ghcr.io/joshymicmac/lox:latest"
+FROM ${LIVE_IMAGE}
+# The image that gets installed: .../lox:latest or .../lox-nvidia:latest
+ARG PAYLOAD="ghcr.io/joshymicmac/lox:latest"
+RUN --mount=type=bind,source=.,target=/src PAYLOAD="${PAYLOAD}" bash /src/build.sh

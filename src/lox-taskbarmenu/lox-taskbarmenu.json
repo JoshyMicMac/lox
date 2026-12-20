@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Name": "Standard Menu with Task Manager (Lox)",
+        "Description": "The standard panel menu plus a Task Manager entry, like the Windows taskbar.",
+        "Icon": "utilities-system-monitor",
+        "License": "LGPL-2.0-or-later"
+    },
+    "X-Plasma-HasConfigurationInterface": false
+}

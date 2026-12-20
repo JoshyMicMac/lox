@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lox Updater
+GenericName=Proton, drivers and system updates
+Comment=Update Proton and Wine, check graphics drivers, update or roll back the system
+Exec=lox-updater
+Icon=system-software-update
+Terminal=false
+Categories=System;Settings;
+Keywords=proton;wine;ge-proton;driver;drivers;nvidia;amd;update;upgrade;rollback;

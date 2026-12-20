@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Id": "lox-mouse-raw",
+        "Name": "Lox: raw mouse in fullscreen games",
+        "Description": "Turns the Windows pointer curve off while a fullscreen window is focused, like Windows raw input in games.",
+        "License": "Apache-2.0",
+        "Version": "1.0",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "javascript",
+    "KPackageStructure": "KWin/Script"
+}

@@ -1,0 +1,5 @@
+[General]
+LogoPath=/usr/share/pixmaps/lox-logo.svg
+Name=Lox
+Website=https://github.com/JoshyMicMac/lox
+Variant=Desktop Edition

@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Lox" }],
+        "Id": "Lox",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Lox"
+    }
+}

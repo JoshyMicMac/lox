@@ -1,0 +1,29 @@
+[Unit]
+Description=Lox: Windows pointer acceleration (Enhance pointer precision)
+Documentation=https://github.com/JoshyMicMac/lox
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/lox/lox-mouse
+Restart=on-failure
+RestartSec=2
+RuntimeDirectory=lox-mouse
+RuntimeDirectoryMode=0755
+# Only needs the input devices and uinput.
+DevicePolicy=closed
+DeviceAllow=/dev/uinput rw
+DeviceAllow=char-input r
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

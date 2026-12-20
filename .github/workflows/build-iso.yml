@@ -1,0 +1,88 @@
+---
+# Builds the Lox live/installer ISO (run by hand: Actions -> Build installer ISO -> Run workflow).
+# Follows Bazzite's build_iso.yml: installer image -> titanoboa -> ISO.
+name: Build installer ISO
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "Which Lox the ISO installs"
+        required: true
+        default: lox
+        type: choice
+        options:
+          - lox
+          - lox-nvidia
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.edition }}
+  cancel-in-progress: true
+
+jobs:
+  build-iso:
+    name: ISO for ${{ inputs.edition }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        with:
+          tool-cache: true
+
+      - name: Compressed container storage
+        run: |
+          sudo truncate -s 110G /mnt/podman-storage.img
+          sudo mkfs.btrfs -f -m single -d single /mnt/podman-storage.img
+          sudo podman system reset --force
+          sudo systemctl stop podman.service
+          LOOP=$(sudo losetup --find --show --direct-io=on /mnt/podman-storage.img)
+          sudo mkdir -p /mnt/podman-storage
+          sudo mount -o compress-force=zstd:2,discard=async,noatime "$LOOP" /mnt/podman-storage
+          sudo mkdir -p /mnt/podman-storage/storage /mnt/podman-storage/tmp
+          sudo mount --bind /mnt/podman-storage/storage /var/lib/containers/storage
+          sudo systemctl start podman.service
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build the installer image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          EDITION: ${{ inputs.edition }}
+        run: |
+          # The live desktop is always the plain edition; only the installed image differs.
+          sudo env TMPDIR=/mnt/podman-storage/tmp podman build \
+            --cap-add sys_admin --security-opt label=disable \
+            --build-arg LIVE_IMAGE="ghcr.io/${OWNER,,}/lox:latest" \
+            --build-arg PAYLOAD="ghcr.io/${OWNER,,}/${EDITION}:latest" \
+            -t localhost/lox-installer:latest installer/
+
+      - name: Build the ISO
+        id: iso
+        uses: ublue-os/titanoboa@cb43b4bd9a015fa70dd12a92668fb8d928128416
+        with:
+          image-ref: localhost/lox-installer:latest
+          iso-dest: ${{ inputs.edition }}-live-amd64.iso
+
+      - name: Checksum
+        env:
+          ISO: ${{ steps.iso.outputs.iso-dest }}
+        run: |
+          mkdir -p upload
+          mv "$ISO" upload/
+          (cd upload && sha256sum ./*.iso | sed 's| \./| |' | tee "$(basename "$ISO")-CHECKSUM" && ls -lh)
+
+      - name: Show disk space
+        if: always()
+        run: df -h
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.edition }}-iso
+          path: upload/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
