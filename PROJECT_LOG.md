@@ -30,6 +30,10 @@ Newest entries first. Each session: what changed, what was decided, and what is 
 - Not possible in a VM: the real steamos-manager, SMT and boost (the VM has neither), the Deck build itself
   (needs the image build), Game Mode really staying away, controls without Steam. Needs testing on a real Deck.
 - Known: the mode buttons can't be reached with Tab.
+- Image builds broke (all editions): Fedora's repos moved on while the base is frozen, so the taskbar plugin's
+  -devel packages came in newer than the image's KDE (KF6Package 6.33 vs 6.32, KF6Bookmarks missing). The plugin
+  build now pins every kf6-*/qt6-* -devel package to the image's exact version, and if CMake still fails it skips
+  the plugin with a warning instead of failing the whole image.
 
 ## 2026-12-12: Second VM test (double-click, VC++, Lox Updater, lock screen)
 
